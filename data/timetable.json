@@ -1,0 +1,33 @@
+{
+  "school": "无锡市第一中学",
+  "academicYear": "2026-2027",
+  "term": "第一学期",
+  "sourceName": "作息时间表（少年部）",
+  "transcribedFrom": "用户提供的作息时间表图片，未使用运行时 OCR",
+  "periods": [
+    { "period": 1, "name": "第一节课", "start": "08:00", "end": "08:40", "preparationBell": null },
+    { "period": 2, "name": "第二节课", "start": "08:50", "end": "09:30", "preparationBell": "08:48" },
+    { "period": 3, "name": "第三节课", "start": "09:40", "end": "10:20", "preparationBell": "09:38" },
+    { "period": 4, "name": "第四节课", "start": "10:30", "end": "11:10", "preparationBell": "10:28" },
+    { "period": 5, "name": "第五节课（含眼保健操）", "start": "11:20", "end": "11:45", "preparationBell": "11:18" },
+    { "period": 6, "name": "第六节课", "start": "13:30", "end": "14:10", "preparationBell": "13:28" },
+    { "period": 7, "name": "第七节课", "start": "14:20", "end": "15:00", "preparationBell": "14:18" },
+    { "period": 8, "name": "第八节课（含眼保健操）", "start": "15:10", "end": "15:55", "preparationBell": "15:08" },
+    { "period": 9, "name": "第九节课", "start": "16:05", "end": "16:45", "preparationBell": "16:03" },
+    { "period": 10, "name": "第十节课", "start": "16:55", "end": "17:10", "preparationBell": "16:53" },
+    { "period": 11, "name": "第一节晚自习", "start": "18:00", "end": "18:50", "preparationBell": "17:58" },
+    { "period": 12, "name": "第二节晚自习", "start": "19:00", "end": "19:50", "preparationBell": "18:58" }
+  ],
+  "routines": [
+    { "start": "07:40", "end": null, "name": "到校（升旗）", "section": "上午" },
+    { "start": "07:40", "end": "08:00", "name": "大课间活动、通风", "section": "上午" },
+    { "start": "11:45", "end": "12:20", "name": "午餐、通风", "section": "上午" },
+    { "start": "12:20", "end": "12:50", "name": "午休", "section": "下午" },
+    { "start": "12:50", "end": "13:25", "name": "午自修", "section": "下午" },
+    { "start": "17:10", "end": "17:55", "name": "晚餐、通风", "section": "下午" },
+    { "start": "17:55", "end": null, "name": "静堂", "section": "晚上" },
+    { "start": "18:00", "end": "18:50", "name": "第一节晚自习", "section": "晚上" },
+    { "start": "19:00", "end": "19:50", "name": "第二节晚自习", "section": "晚上" }
+  ],
+  "saturdayLunch": { "start": "11:45", "end": "12:20", "name": "午餐、通风" }
+}

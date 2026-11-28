@@ -1,0 +1,227 @@
+const crypto = require('node:crypto');
+
+function normalizeDriveLetter(value) {
+  const text = String(value || '').trim().toUpperCase();
+  const match = text.match(/^([A-Z])(?::|$)/);
+  return match ? `${match[1]}:` : '';
+}
+
+function isAllowedDrive(value) {
+  const drive = normalizeDriveLetter(value);
+  return /^[A-Z]:$/.test(drive) && drive !== 'C:' && drive !== 'D:';
+}
+
+function validateUsbKey(key) {
+  if (!key || !String(key.volumeLabel || '').trim()) return '请填写 U 盘卷标';
+  if (!isAllowedDrive(key.driveLetter)) return '盘符无效：不能添加 C: 或 D:，请选择可移动盘盘符';
+  return null;
+}
+
+function usbKeyMatchesDrive(key, drive) {
+  const keySerial = String(key?.serialNumber || '').trim().toLocaleLowerCase();
+  const driveSerial = String(drive?.serialNumber || '').trim().toLocaleLowerCase();
+  const keyLabel = String(key?.volumeLabel || '').trim().toLocaleLowerCase();
+  const driveLabel = String(drive?.volumeLabel || '').trim().toLocaleLowerCase();
+  if (keySerial && driveSerial) {
+    if (keySerial !== driveSerial) return false;
+    return !keyLabel || !driveLabel || keyLabel === driveLabel;
+  }
+  return keyLabel === driveLabel && normalizeDriveLetter(key?.driveLetter) === normalizeDriveLetter(drive?.driveLetter);
+}
+
+function findMatchingUsb(keys, drives) {
+  const validKeys = Array.isArray(keys) ? keys.filter((key) => !validateUsbKey(key)) : [];
+  const available = Array.isArray(drives) ? drives : [];
+  return validKeys.filter((key) => available.some((drive) => usbKeyMatchesDrive(key, drive)));
+}
+
+function createPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  return { salt, hash: crypto.scryptSync(password, salt, 64).toString('hex') };
+}
+
+function verifyPassword(password, record) {
+  if (!record?.salt || !record?.hash) return false;
+  const candidate = crypto.scryptSync(String(password), record.salt, 64);
+  const stored = Buffer.from(record.hash, 'hex');
+  return stored.length === candidate.length && crypto.timingSafeEqual(stored, candidate);
+}
+
+function pruneExpiredOverrides(overrides, now) {
+  return (Array.isArray(overrides) ? overrides : []).filter((item) => new Date(item.expiresAt).getTime() > now.getTime());
+}
+
+function effectiveNow(settings) {
+  if (settings?.simulation?.enabled) {
+    const simulated = new Date(settings.simulation.dateTime);
+    if (!Number.isNaN(simulated.getTime())) return simulated;
+  }
+  return new Date();
+}
+
+function deepMerge(defaults, saved) {
+  if (Array.isArray(defaults)) return Array.isArray(saved) ? saved : defaults;
+  if (defaults && typeof defaults === 'object') {
+    const result = { ...defaults };
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      for (const key of Object.keys(saved)) {
+        result[key] = key in defaults ? deepMerge(defaults[key], saved[key]) : saved[key];
+      }
+    }
+    return result;
+  }
+  return saved === undefined ? defaults : saved;
+}
+
+function isValidStore(store) {
+  return Boolean(store && store.settings && store.layout && Array.isArray(store.overrides) && Array.isArray(store.announcements) && store.password?.salt && store.password?.hash);
+}
+
+const CURRENT_STORE_VERSION = 3;
+
+function normalizeUsbKeys(keys) {
+  return (Array.isArray(keys) ? keys : []).map((key) => ({
+    id: String(key?.id || ''),
+    name: String(key?.name || ''),
+    volumeLabel: String(key?.volumeLabel || '').trim(),
+    driveLetter: normalizeDriveLetter(key?.driveLetter),
+    serialNumber: String(key?.serialNumber || '').trim(),
+  }));
+}
+
+function isClockTime(value) {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(String(value || '').trim());
+  if (!match) return false;
+  return Number(match[1]) < 24 && Number(match[2]) < 60;
+}
+
+/** 节次时间：只接受 HH:mm 且开始早于结束，非法输入沿用旧值。 */
+function normalizePeriodTimes(value, fallback = {}) {
+  const result = { ...fallback };
+  if (value && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      const start = String(item?.start || '').trim();
+      const end = String(item?.end || '').trim();
+      if (!isClockTime(start) || !isClockTime(end)) continue;
+      if (start >= end) continue;
+      result[String(key)] = { start, end };
+    }
+  }
+  return result;
+}
+
+function normalizeCountdowns(value, fallback = []) {
+  if (!Array.isArray(value)) return fallback;
+  return value
+    .map((item, index) => ({
+      id: String(item?.id || `countdown-${index}`),
+      name: String(item?.name || '倒计时').slice(0, 40),
+      target: String(item?.target || '').trim(),
+      showCountdown: item?.showCountdown !== false,
+      notify: Boolean(item?.notify),
+      popupSeconds: Math.max(1, Math.min(600, Number(item?.popupSeconds) || 10)),
+    }))
+    .filter((item) => item.target);
+}
+
+function normalizeReminders(value, fallback = []) {
+  if (!Array.isArray(value)) return fallback;
+  return value
+    .map((item, index) => ({
+      id: String(item?.id || `reminder-${index}`),
+      time: isClockTime(item?.time) ? String(item.time).trim() : '',
+      text: String(item?.text || '').slice(0, 120),
+      enabled: item?.enabled !== false,
+    }))
+    .filter((item) => item.time && item.text);
+}
+
+function normalizeSaturdayCourses(value, fallback = []) {
+  if (!Array.isArray(value)) return fallback;
+  return value
+    .map((item, index) => ({
+      period: Number(item?.period) || index + 1,
+      course: String(item?.course || '').slice(0, 30),
+      start: isClockTime(item?.start) ? String(item.start).trim() : '',
+      end: isClockTime(item?.end) ? String(item.end).trim() : '',
+    }))
+    .filter((item) => item.course && item.start && item.end && item.start < item.end);
+}
+
+/**
+ * 旧配置迁移：按版本号逐步升级，保留老师原有数据，只补齐新增字段。
+ * 返回升级后的 store 以及可展示给用户的迁移说明。
+ */
+function migrateStore(saved, defaults) {
+  const notes = [];
+  const source = saved && typeof saved === 'object' ? saved : {};
+  const fromVersion = Number.isFinite(Number(source.version)) ? Number(source.version) : 1;
+  const store = deepMerge({ ...defaults, version: CURRENT_STORE_VERSION }, source);
+  store.version = CURRENT_STORE_VERSION;
+
+  store.settings.usbKeys = normalizeUsbKeys(store.settings.usbKeys);
+  store.settings.studentGenders = store.settings.studentGenders || {};
+  store.settings.courseColors = store.settings.courseColors || {};
+
+  // v1 -> v2：加入可配置作息时间与两节晚自习。
+  if (fromVersion < 2) {
+    if (!source.settings?.periodTimes) {
+      notes.push('已补齐作息时间配置，并加入两节晚自习（18:00-18:50、19:00-19:50）');
+    }
+    if (!source.settings?.preparationBellMinutes && source.settings?.preparationBellMinutes !== 0) {
+      notes.push('预备铃默认设为上课前 2 分钟，可在“时间设置”中修改');
+    }
+    if (!source.settings?.saturdayCourses) {
+      notes.push('已保留周六原有课程安排，改为可在设置中编辑');
+    }
+  }
+
+  // v2 -> v3：加入多倒计时、课堂提醒与锁屏定时解锁。
+  if (fromVersion < 3) {
+    if (!Array.isArray(source.settings?.countdowns) || !source.settings.countdowns.length) {
+      const gaokao = String(source.settings?.gaokaoTarget || defaults.settings?.gaokaoTarget || '');
+      store.settings.countdowns = (defaults.settings?.countdowns || []).map((item) => (
+        item.id === 'gaokao' && gaokao ? { ...item, target: gaokao } : { ...item }
+      ));
+      notes.push('已将高考目标时间转换为可配置倒计时');
+    }
+    if (!Array.isArray(source.settings?.reminders) || !source.settings.reminders.length) {
+      notes.push('已补齐 12:20 地面卫生检查与 17:56 晚自习看班老师提醒');
+    }
+    notes.push('已加入锁屏定时解锁规则，默认关闭');
+  }
+
+  if (!Array.isArray(store.overrides)) store.overrides = [];
+  if (!Array.isArray(store.announcements)) store.announcements = [];
+  if (!store.layout?.cards) store.layout = store.layout || {};
+  for (const key of ['schedule', 'current', 'duty', 'notices', 'lock', 'lottery']) {
+    if (!store.layout.cards[key]) {
+      store.layout.cards[key] = { open: false, detached: false, x: 0, y: 0, collapsed: false };
+    }
+  }
+  if (!store.layout.lotteryBall) {
+    store.layout.lotteryBall = { visible: true, x: -1, y: 140, expanded: false };
+  }
+
+  return { store, notes, fromVersion, toVersion: CURRENT_STORE_VERSION };
+}
+
+module.exports = {
+  normalizeDriveLetter,
+  isAllowedDrive,
+  validateUsbKey,
+  findMatchingUsb,
+  createPassword,
+  verifyPassword,
+  pruneExpiredOverrides,
+  effectiveNow,
+  deepMerge,
+  isValidStore,
+  normalizeUsbKeys,
+  usbKeyMatchesDrive,
+  normalizePeriodTimes,
+  normalizeCountdowns,
+  normalizeReminders,
+  normalizeSaturdayCourses,
+  migrateStore,
+  CURRENT_STORE_VERSION,
+};

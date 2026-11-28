@@ -1,0 +1,93 @@
+html, body, #root { width: 100%; height: 100%; overflow: hidden; background: #16283d; }
+.lock-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 26px 38px 18px;
+  display: flex;
+  flex-direction: column;
+  color: #f5f8fc;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  isolation: isolate;
+}
+.lock-screen.gradient-background { background: linear-gradient(135deg, #18273b 0%, #253e59 48%, #57443d 100%); }
+.lock-overlay { position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(9, 22, 37, .86) 0%, rgba(9, 22, 37, .66) 47%, rgba(9, 22, 37, .74) 100%), linear-gradient(0deg, rgba(8, 19, 31, .75), transparent 50%); }
+.lock-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.lock-school { display: flex; align-items: center; gap: 13px; }
+.lock-school .school-badge { width: 47px; height: 47px; min-width: 47px; border-color: rgba(255, 255, 255, .85); outline-color: rgba(255, 255, 255, .3); color: #fff; background: rgba(255, 255, 255, .08); }
+.lock-school strong, .lock-school span { display: block; }
+.lock-school strong { font-size: 1rem; letter-spacing: .05em; }
+.lock-school span { margin-top: 3px; color: rgba(255, 255, 255, .62); font-size: .68rem; }
+.lock-security { display: flex; align-items: center; gap: 7px; padding: 9px 13px; border: 1px solid rgba(255, 255, 255, .17); border-radius: 10px; color: rgba(255, 255, 255, .7); background: rgba(5, 15, 28, .28); font-size: .67rem; }
+.lock-main { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: center; gap: clamp(20px, 2.6vw, 46px); padding: 14px 1vw; }
+.lock-time-panel { align-self: stretch; display: flex; flex-direction: column; justify-content: center; padding-left: 1vw; }
+.lock-date { color: rgba(255, 255, 255, .8); font-size: clamp(.9rem, 1.25vw, 1.2rem); font-weight: 600; letter-spacing: .06em; }
+.lock-clock { display: block; margin: 9px 0 22px; color: #fff; font-size: clamp(4.5rem, 8.8vw, 9.5rem); line-height: .98; letter-spacing: -.045em; font-weight: 300; font-variant-numeric: tabular-nums; text-shadow: 0 5px 28px rgba(0, 0, 0, .22); }
+.lock-welcome { display: flex; align-items: center; gap: 9px; color: rgba(255, 255, 255, .65); font-size: .8rem; }
+.lock-next-card, .lock-unlock-card { border: 1px solid rgba(255, 255, 255, .2); border-radius: 22px; background: rgba(14, 29, 45, .62); box-shadow: 0 18px 60px rgba(0, 0, 0, .2); backdrop-filter: blur(22px); }
+.lock-next-card { padding: clamp(21px, 2.2vw, 32px); }
+.lock-next-card .eyebrow { color: rgba(255, 255, 255, .53); font-size: .69rem; }
+.lock-course-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 6px 0 21px; }
+.lock-course-heading h1 { margin: 0; color: #fff; font-size: clamp(2.1rem, 3.2vw, 3.2rem); line-height: 1.1; }
+.lock-course-heading span { color: rgba(255, 255, 255, .7); font-size: .85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lock-countdown { padding: 14px 16px; display: grid; grid-template-columns: 28px 1fr; gap: 3px 8px; border-radius: 13px; background: rgba(109, 160, 230, .17); border: 1px solid rgba(130, 179, 244, .25); }
+.lock-countdown svg { grid-row: span 2; color: #a9caff; align-self: center; }
+.lock-countdown span { color: rgba(255, 255, 255, .62); font-size: .7rem; }
+.lock-countdown strong { font-size: 1.12rem; color: #dceaff; }
+.lock-details { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 13px; }
+.lock-details > div { padding: 12px; display: grid; grid-template-columns: 24px 1fr; gap: 2px 6px; border-radius: 11px; background: rgba(255, 255, 255, .055); }
+.lock-details svg { grid-row: span 2; color: rgba(255, 255, 255, .52); }
+.lock-details span { color: rgba(255, 255, 255, .5); font-size: .64rem; }
+.lock-details strong { font-size: .76rem; line-height: 1.45; overflow-wrap: anywhere; }
+.lock-no-course { min-height: 230px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; text-align: center; color: rgba(255, 255, 255, .62); }
+.lock-no-course strong { color: #fff; font-size: 1.45rem; }
+.lock-no-course span { max-width: 270px; font-size: .74rem; line-height: 1.7; }
+.lock-unlock-card { padding: clamp(21px, 2.2vw, 31px); }
+.lock-unlock-title { display: flex; align-items: center; gap: 11px; margin-bottom: 23px; }
+.lock-unlock-title > svg { color: #b7d1f6; }
+.lock-unlock-title strong, .lock-unlock-title span { display: block; }
+.lock-unlock-title strong { font-size: 1.08rem; }
+.lock-unlock-title span { margin-top: 3px; color: rgba(255, 255, 255, .56); font-size: .66rem; line-height: 1.45; }
+.lock-unlock-card > label { display: block; margin: 0 0 7px 2px; color: rgba(255, 255, 255, .7); font-size: .71rem; }
+.lock-password-display { min-height: 56px; padding: 0 16px; display: flex; align-items: center; border: 1px solid rgba(255, 255, 255, .27); border-radius: 13px; background: rgba(0, 0, 0, .2); color: #fff; font-size: 1.25rem; letter-spacing: .32em; overflow: hidden; }
+.lock-password-placeholder { color: rgba(255, 255, 255, .34); font-size: .82rem; letter-spacing: .04em; }
+.lock-keypad { margin-top: 12px; display: flex; flex-direction: column; gap: 7px; }
+.keypad-rows { display: flex; flex-direction: column; gap: 7px; }
+.keypad-row { display: flex; gap: 6px; justify-content: center; }
+.keypad-key { flex: 1; min-width: 0; min-height: 44px; padding: 0 4px; display: flex; align-items: center; justify-content: center; gap: 5px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .18); color: #f3f7fd; background: rgba(255, 255, 255, .09); font-size: .92rem; font-weight: 600; cursor: pointer; }
+.keypad-key:hover { background: rgba(255, 255, 255, .17); }
+.keypad-key:active { transform: translateY(1px); background: rgba(159, 200, 255, .3); }
+.keypad-key:disabled { opacity: .45; cursor: default; }
+.keypad-shift { flex: 0 0 68px; font-size: .74rem; }
+.keypad-wide { flex: 1.5; font-size: .78rem; }
+.keypad-small { min-height: 38px; font-size: .8rem; }
+.keypad-actions { margin-top: 2px; }
+.keypad-extra { flex-wrap: wrap; }
+.keypad-submit { margin-top: 9px; }
+.lock-error { margin-top: 9px; padding: 8px 10px; border-radius: 8px; color: #ffb4b7; background: rgba(214, 69, 76, .18); font-size: .73rem; }
+.lock-unlock-button { width: 100%; min-height: 57px; margin-top: 13px; display: flex; align-items: center; justify-content: center; gap: 9px; border-radius: 13px; color: #102440; background: #dbeaff; font-size: .94rem; font-weight: 750; }
+.lock-unlock-button:hover { background: #edf5ff; }
+.lock-unlock-button:disabled { opacity: .45; }
+.lock-usb-hint { margin: 11px 0 0; color: rgba(255, 255, 255, .47); font-size: .62rem; line-height: 1.6; text-align: center; }
+.lock-footer { display: grid; grid-template-columns: 1fr; align-items: center; gap: 6px 24px; padding: 8px 2px 0; border-top: 1px solid rgba(255, 255, 255, .12); }
+.hook-status { display: flex; align-items: center; gap: 6px; color: rgba(255, 255, 255, .5); font-size: .62rem; }
+.hook-status.active svg { color: #86d8b7; }
+.hook-status.degraded { color: #ffc885; }
+.lock-footer > p { grid-column: 1 / -1; margin: 0; color: rgba(255, 255, 255, .34); font-size: .58rem; line-height: 1.5; }
+@media (max-width: 1100px) {
+  .lock-main { grid-template-columns: 1fr 1fr; }
+  .lock-time-panel { grid-column: 1 / -1; align-self: auto; padding: 0; }
+  .lock-clock { margin-bottom: 7px; font-size: clamp(4rem, 11vw, 7rem); }
+  .lock-welcome { display: none; }
+  .lock-date { font-size: .8rem; }
+}
+@media (max-height: 760px) {
+  .lock-screen { padding: 16px 24px 10px; }
+  .lock-main { padding-top: 8px; padding-bottom: 8px; }
+  .lock-clock { font-size: clamp(3.4rem, 7.5vw, 6.5rem); }
+  .lock-next-card, .lock-unlock-card { padding: 18px; }
+  .lock-course-heading { margin-bottom: 10px; }
+  .lock-details { margin-top: 8px; }
+}

@@ -1,0 +1,50 @@
+{
+  "school": "无锡市第一中学",
+  "className": "初一（1）班",
+  "sourceDate": "2026年9月",
+  "transcribedFrom": "用户提供的课程表图片，周六课程来自用户文字说明",
+  "weekdays": {
+    "1": ["英语", "语文", "数学", "政治", "自修", "信息", "数学", "体育", "班会", "自修", "晚自习", "晚自习"],
+    "2": ["物理", "语文", "英语", "数学", "自修", "体育", "语文", "生物", { "odd": "美术", "even": "音乐" }, "自修", "晚自习", "晚自习"],
+    "3": ["英语", "数学", "语文", "历史", "自修", "地理", "体育", "选修", "选修", "自修", "晚自习", "晚自习"],
+    "4": ["英语", "物理", "数学", "语文", "自修", "体育", "英语", "政治", { "odd": "劳技", "even": "心理" }, "自修", "晚自习", "晚自习"],
+    "5": ["语文", "物理", "英语", "数学", "自修", "体育", "地理", "生物", "历史", "自修", "晚自习", "晚自习"]
+  },
+  "saturday": [
+    { "period": 1, "course": "物理", "start": "08:00", "end": "08:40" },
+    { "period": 2, "course": "物理", "start": "08:50", "end": "09:30" },
+    { "period": 3, "course": "数学", "start": "09:40", "end": "10:20" },
+    { "period": 4, "course": "数学", "start": "10:30", "end": "11:10" },
+    { "period": 5, "course": "英语听力", "start": "11:50", "end": "12:10" },
+    { "period": 6, "course": "语文", "start": "12:10", "end": "12:50" },
+    { "period": 7, "course": "英语", "start": "13:00", "end": "13:40" }
+  ],
+  "courseDetails": {
+    "语文": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "数学": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "英语": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "英语听力": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "物理": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "政治": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "历史": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "地理": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "生物": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "信息": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "体育": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "美术": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "音乐": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "劳技": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "心理": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "班会": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "选修": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "自修": { "teacher": "", "location": "", "supplies": "", "notes": "" },
+    "晚自习": { "teacher": "", "location": "", "supplies": "", "notes": "" }
+  },
+  "transcriptionNotes": [
+    "周二第9节图片标注“美术/音乐”，默认解释为单周美术、双周音乐，可在设置中修改。",
+    "周四第9节图片标注“劳技/心理”，默认解释为单周劳技、双周心理，可在设置中修改。",
+    "课程图片未提供教师、地点、准备物品和备注，以上字段均留空，不作推测。",
+    "周六按用户指定时刻建课；午餐仍保留作息表11:45-12:20，课程与午餐重叠原样保留。",
+    "两节晚自习（18:00-18:50、19:00-19:50）由用户口头提供，课程图片未包含晚自习科目，统一记为“晚自习”，科目与起止时间均可在设置中修改。"
+  ]
+}

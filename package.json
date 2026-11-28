@@ -1,0 +1,75 @@
+{
+  "name": "classroom-sidebar",
+  "version": "1.2.0",
+  "private": true,
+  "description": "无锡市第一中学离线课堂辅助侧边栏",
+  "main": "electron/main.cjs",
+  "author": "Classroom Sidebar",
+  "license": "UNLICENSED",
+  "scripts": {
+    "dev": "concurrently -k \"vite\" \"wait-on http://127.0.0.1:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run && node --test electron/*.test.cjs",
+    "test:e2e": "playwright test",
+    "dist": "npm run build && electron-builder --win portable --x64"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.54.0",
+    "@types/node": "24.10.1",
+    "@types/react": "19.1.16",
+    "@types/react-dom": "19.1.6",
+    "@vitejs/plugin-react": "^4.5.0",
+    "concurrently": "^9.1.2",
+    "cross-env": "^7.0.3",
+    "electron": "37.2.0",
+    "electron-builder": "^26.0.12",
+    "fs-extra": "11.2.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.0.0",
+    "vitest": "^3.2.4",
+    "wait-on": "^8.0.3"
+  },
+  "build": {
+    "appId": "cn.wxno1.classroom.sidebar",
+    "productName": "无锡一中课堂侧边栏",
+    "executableName": "ClassroomSidebar",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/main.cjs",
+      "electron/preload.cjs",
+      "electron/core.cjs",
+      "electron/lottery-core.cjs",
+      "electron/lock-keyboard-hook.ps1",
+      "electron/usb-watch.ps1",
+      "data/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "assets/app-icon.ico",
+      "requestedExecutionLevel": "requireAdministrator",
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "classroom-sidebar-${version}-portable.${ext}",
+      "requestExecutionLevel": "admin"
+    },
+    "compression": "normal"
+  }
+}

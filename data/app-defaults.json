@@ -1,0 +1,119 @@
+{
+  "settings": {
+    "schoolName": "无锡市第一中学",
+    "schoolShortName": "无锡一中",
+    "badgeText": "校徽",
+    "gaokaoTarget": "2032-06-07T09:00",
+    "weekParity": { "referenceDate": "2026-09-07", "referenceParity": "odd" },
+    "theme": "light",
+    "fontScale": 1,
+    "sidebarWidth": 104,
+    "sidebarHeight": 104,
+    "cardScale": 1,
+    "cardOpacity": 0.98,
+    "simulation": { "enabled": false, "dateTime": "2026-09-07T08:10" },
+    "courseDetails": {},
+    "fixedCourseOverrides": {},
+    "courseColors": {
+      "语文": "#e56b6f",
+      "数学": "#4f7fdf",
+      "英语": "#8a68d4",
+      "英语听力": "#8a68d4",
+      "物理": "#328da8",
+      "政治": "#d47848",
+      "历史": "#b07b45",
+      "地理": "#4e9b73",
+      "生物": "#65a30d",
+      "信息": "#64748b",
+      "体育": "#ea8c32",
+      "美术": "#db6394",
+      "音乐": "#c264b6",
+      "劳技": "#738057",
+      "心理": "#bf76a6",
+      "班会": "#d49b32",
+      "选修": "#718096",
+      "自修": "#94a3b8",
+      "晚自习": "#64748b"
+    },
+    "duty": {
+      "monitorStartDate": "2026-09-01",
+      "monitorStartNumber": 1,
+      "roster": "",
+      "rotationStartDate": "2026-09-01",
+      "rotationList": "",
+      "dailyCount": 2,
+      "manualAssignments": {}
+    },
+    "usbKeys": [],
+    "lockBackground": "assets/campus-honglou.png",
+    "studentGenders": {},
+    "preparationBellMinutes": 2,
+    "periodTimes": {
+      "1": { "start": "08:00", "end": "08:40" },
+      "2": { "start": "08:50", "end": "09:30" },
+      "3": { "start": "09:40", "end": "10:20" },
+      "4": { "start": "10:30", "end": "11:10" },
+      "5": { "start": "11:20", "end": "11:45" },
+      "6": { "start": "13:30", "end": "14:10" },
+      "7": { "start": "14:20", "end": "15:00" },
+      "8": { "start": "15:10", "end": "15:55" },
+      "9": { "start": "16:05", "end": "16:45" },
+      "10": { "start": "16:55", "end": "17:10" },
+      "11": { "start": "18:00", "end": "18:50" },
+      "12": { "start": "19:00", "end": "19:50" }
+    },
+    "saturdayCourses": [
+      { "period": 1, "course": "物理", "start": "08:00", "end": "08:40" },
+      { "period": 2, "course": "物理", "start": "08:50", "end": "09:30" },
+      { "period": 3, "course": "数学", "start": "09:40", "end": "10:20" },
+      { "period": 4, "course": "数学", "start": "10:30", "end": "11:10" },
+      { "period": 5, "course": "英语听力", "start": "11:50", "end": "12:10" },
+      { "period": 6, "course": "语文", "start": "12:10", "end": "12:50" },
+      { "period": 7, "course": "英语", "start": "13:00", "end": "13:40" }
+    ],
+    "countdowns": [
+      { "id": "gaokao", "name": "高考", "target": "2032-06-07T09:00", "showCountdown": true, "notify": false, "popupSeconds": 10 }
+    ],
+    "reminders": [
+      { "id": "hygiene", "time": "12:20", "text": "检查地面卫生", "enabled": true },
+      { "id": "evening-supervisor", "time": "17:56", "text": "晚自习看班老师", "enabled": true }
+    ],
+    "eveningSupervisor": "",
+    "lockOptions": {
+      "autoUnlockAt": "",
+      "autoUnlockMinutes": 0,
+      "showHookStatus": true,
+      "showNextCourse": true,
+      "displayText": "请勿随意操作教学电脑"
+    },
+    "classInfoBarVisible": true,
+    "statusIndicatorVisible": true,
+    "dayOverrides": []
+  },
+  "layout": {
+    "position": "left",
+    "collapsed": false,
+    "scheduleView": "day",
+    "cards": {
+      "schedule": { "open": true, "detached": false, "x": 136, "y": 96, "collapsed": false },
+      "current": { "open": false, "detached": false, "x": 540, "y": 100, "collapsed": false },
+      "duty": { "open": false, "detached": false, "x": 540, "y": 160, "collapsed": false },
+      "notices": { "open": false, "detached": false, "x": 540, "y": 220, "collapsed": false },
+      "lock": { "open": false, "detached": false, "x": 540, "y": 280, "collapsed": false },
+      "lottery": { "open": false, "detached": false, "x": 540, "y": 340, "collapsed": false }
+    },
+    "lotteryBall": { "visible": true, "x": -1, "y": 140, "expanded": false }
+  },
+  "overrides": [],
+  "announcements": [
+    {
+      "id": "welcome",
+      "title": "欢迎使用课堂侧边栏",
+      "content": "单击工具贴边展开，双击变为浮窗。基础信息可在设置中修改。",
+      "startAt": "2026-09-01T00:00",
+      "endAt": "2027-08-31T23:59",
+      "priority": 10,
+      "enabled": true
+    }
+  ]
+}

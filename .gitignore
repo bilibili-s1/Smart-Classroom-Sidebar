@@ -1,0 +1,11 @@
+node_modules/
+dist/
+release/
+runtime-data/
+classroom-sidebar-data/
+.npm-cache/
+.electron-cache/
+.electron-builder-cache/
+tests/runtime/
+tests/results/
+*.log

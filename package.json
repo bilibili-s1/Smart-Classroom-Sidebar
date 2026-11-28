@@ -5,7 +5,7 @@
   "description": "无锡市第一中学离线课堂辅助侧边栏",
   "main": "electron/main.cjs",
   "author": "Classroom Sidebar",
-  "license": "UNLICENSED",
+  "license": "GPL-3.0",
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on http://127.0.0.1:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
     "build": "tsc --noEmit && vite build",

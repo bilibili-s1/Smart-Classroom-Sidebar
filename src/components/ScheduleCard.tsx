@@ -104,6 +104,10 @@ interface WeekViewProps extends Omit<Props, 'view' | 'onViewChange'> {}
 function WeekView({ now, timetable, courses, settings, overrides, onOpenCourse }: WeekViewProps) {
   const monday = mondayOf(now);
   const days = Array.from({ length: 6 }, (_, index) => dateKey(addDays(monday, index)));
+  const coursesByDay = days.map(day => new Map(
+    getCoursesForDate(day, timetable, courses, settings.weekParity, overrides, now, settings.dayOverrides)
+      .map(course => [course.period, course]),
+  ));
   return (
     <div className="week-table-wrap">
       <table className="week-table">
@@ -112,8 +116,8 @@ function WeekView({ now, timetable, courses, settings, overrides, onOpenCourse }
           {timetable.periods.map((period) => (
             <tr key={period.period}>
               <th><strong>{period.period}</strong><small>{period.start}</small></th>
-              {days.map((day) => {
-                const occurrence = getCoursesForDate(day, timetable, courses, settings.weekParity, overrides, now, settings.dayOverrides).find((item) => item.period === period.period);
+              {days.map((day, index) => {
+                const occurrence = coursesByDay[index].get(period.period);
                 if (!occurrence) return <td key={day}><span className="empty-cell">—</span></td>;
                 const color = settings.courseColors[occurrence.course] || '#64748b';
                 return (

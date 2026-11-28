@@ -3,7 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 
 const root = path.resolve(__dirname, '../..');
-const screenshots = path.join(root, 'screenshots');
+const screenshots = process.env.CLASSROOM_SCREENSHOTS_DIR || path.join(root, 'screenshots');
 fs.mkdirSync(screenshots, { recursive: true });
 
 async function launchApp(testInfo: TestInfo, options: { fakeUsb?: boolean; shortAuth?: boolean } = {}): Promise<{ app: ElectronApplication; page: Page; dataDir: string; fakeUsbFile: string }> {

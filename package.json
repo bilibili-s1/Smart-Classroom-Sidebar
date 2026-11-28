@@ -9,16 +9,17 @@
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on http://127.0.0.1:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run && node --test electron/*.test.cjs",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "dist": "npm run build && electron-builder --win portable --x64"
   },
-  "dependencies": {
+  "devDependencies": {
     "lucide-react": "^0.468.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
-  },
-  "devDependencies": {
+    "react-dom": "^19.1.0",
+    "@vitest/coverage-v8": "3.2.7",
+    "jsdom": "^26.1.0",
     "@playwright/test": "^1.54.0",
     "@types/node": "24.10.1",
     "@types/react": "19.1.16",
@@ -56,7 +57,7 @@
     ],
     "win": {
       "icon": "assets/app-icon.ico",
-      "requestedExecutionLevel": "requireAdministrator",
+      "requestedExecutionLevel": "asInvoker",
       "target": [
         {
           "target": "portable",
@@ -70,6 +71,6 @@
       "artifactName": "classroom-sidebar-${version}-portable.${ext}",
       "requestExecutionLevel": "admin"
     },
-    "compression": "normal"
+    "compression": "maximum"
   }
 }

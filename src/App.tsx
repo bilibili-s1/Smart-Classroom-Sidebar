@@ -97,6 +97,25 @@ export default function App() {
   const lastReminder = useRef('');
   const lastNotice = useRef('');
   const ignoreMouse = useRef<boolean | null>(null);
+  const capturedPointer = useRef<{ target: Element; id: number } | null>(null);
+
+  function isDragging() {
+    const captured = capturedPointer.current;
+    return captured?.target.isConnected && captured.target.hasPointerCapture(captured.id);
+  }
+
+  function routeMouse(ignore: boolean) {
+    if (ignoreMouse.current !== ignore) {
+      ignoreMouse.current = ignore;
+      void window.desktopApi.setIgnoreMouse(ignore);
+    }
+  }
+
+  useEffect(() => window.desktopApi.onPointerSample(({ x, y, ignore }) => {
+    // Hide/show and layout changes need not generate a renderer mousemove.
+    ignoreMouse.current = ignore;
+    routeMouse(!isDragging() && !document.elementFromPoint(x, y)?.closest('[data-interactive="true"]'));
+  }), []);
 
   useEffect(() => {
     window.desktopApi.getBootstrap().then((value) => {
@@ -278,11 +297,7 @@ export default function App() {
 
   function handleRootMouseMove(event: MouseEvent<HTMLDivElement>) {
     const interactive = Boolean((event.target as Element).closest('[data-interactive="true"]'));
-    const shouldIgnore = !interactive;
-    if (ignoreMouse.current !== shouldIgnore) {
-      ignoreMouse.current = shouldIgnore;
-      void window.desktopApi.setIgnoreMouse(shouldIgnore);
-    }
+    routeMouse(!interactive && !isDragging());
   }
 
   if (loadError) return <div className="fatal-error"><strong>应用启动失败</strong><span>{loadError}</span></div>;
@@ -298,7 +313,9 @@ export default function App() {
       className={`app-root theme-${store.settings.theme} position-${store.layout.position} ${bootstrap.testMode ? 'test-mode' : ''}`}
       style={rootStyle}
       onMouseMove={handleRootMouseMove}
-      onMouseLeave={() => { if (ignoreMouse.current !== true) { ignoreMouse.current = true; void window.desktopApi.setIgnoreMouse(true); } }}
+      onGotPointerCapture={event => { capturedPointer.current = { target: event.target as Element, id: event.pointerId }; }}
+      onLostPointerCapture={event => { if (capturedPointer.current?.id === event.pointerId) capturedPointer.current = null; }}
+      onMouseLeave={() => { if (!isDragging()) routeMouse(true); }}
     >
       {store.layout.collapsed ? (
         <button className={`expand-sidebar expand-${store.layout.position}`} onClick={() => updateLayout({ ...store.layout, collapsed: false })} data-interactive="true" data-testid="expand-sidebar">

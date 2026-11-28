@@ -3,24 +3,28 @@ import path from 'node:path';
 import fs from 'node:fs';
 
 const root = path.resolve(__dirname, '../..');
-const screenshots = path.join(root, 'screenshots');
+const screenshots = process.env.CLASSROOM_SCREENSHOTS_DIR || path.join(root, 'screenshots');
 fs.mkdirSync(screenshots, { recursive: true });
 
 interface LaunchOptions {
   fakeUsb?: boolean;
   dataDir?: string;
+  nativeMouse?: boolean;
 }
 
 async function launchApp(testInfo: TestInfo, options: LaunchOptions = {}): Promise<{ app: ElectronApplication; page: Page; dataDir: string; fakeUsbFile: string }> {
   const dataDir = options.dataDir || path.join(root, 'tests', 'runtime', `additional-${Date.now()}-${Math.random().toString(16).slice(2)}`);
   const fakeUsbFile = path.join(dataDir, 'fake-usb.json');
   fs.mkdirSync(dataDir, { recursive: true });
+  const packaged = options.nativeMouse ? process.env.CLASSROOM_PACKAGED_EXE : undefined;
   const app = await electron.launch({
-    args: ['.'],
-    cwd: root,
+    executablePath: packaged,
+    args: packaged ? [] : ['.'],
+    cwd: packaged ? path.dirname(packaged) : root,
     env: {
       ...process.env,
       CLASSROOM_SIDEBAR_TEST: '1',
+      CLASSROOM_SIDEBAR_TEST_NATIVE_MOUSE: options.nativeMouse ? '1' : '',
       CLASSROOM_SIDEBAR_DATA_DIR: dataDir,
       CLASSROOM_SIDEBAR_FAKE_USB_FILE: options.fakeUsb ? fakeUsbFile : '',
       CLASSROOM_SIDEBAR_AUTH_TIMEOUT_MS: '',
@@ -154,6 +158,43 @@ test('全屏锁定、错误密码、正确密码与应急组合键', async ({}, 
   } finally {
     await app.close();
   }
+});
+
+test('密码解锁后连续双击打开全部浮窗，收回抽签球后仍可操作侧栏和卡片', async ({}, testInfo) => {
+  const { app, page } = await launchApp(testInfo, { fakeUsb: true, nativeMouse: true });
+  try {
+    // CDP input does not move the OS cursor. Keep the two in sync without
+    // moving the user's actual mouse, including when the sidebar is hidden.
+    const parkCursor = async (x: number, y: number) => app.evaluate(({ screen, BrowserWindow }, point) => {
+      const bounds = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith('index.html'))!.getContentBounds();
+      screen.getCursorScreenPoint = () => ({ x: bounds.x + point.x, y: bounds.y + point.y });
+    }, { x, y });
+    const newWindow = app.waitForEvent('window');
+    await page.getByTestId('tool-lock').click();
+    const lock = await newWindow;
+    await parkCursor(1000, 800);
+    await typeOnKeypad(lock, '123456');
+    await lock.getByTestId('lock-submit').click();
+    await waitLockClosed(app);
+    const ignore = () => page.evaluate(() => window.desktopApi.getIgnoreMouse());
+    await expect.poll(ignore).toBe(true);
+    const button = (await page.getByTestId('tool-schedule').boundingBox())!;
+    await parkCursor(Math.round(button.x + button.width / 2), Math.round(button.y + button.height / 2));
+    await expect.poll(ignore).toBe(false); // recover without any renderer mousemove
+    for (const id of ['schedule', 'current', 'duty', 'notices', 'lottery']) {
+      await page.getByTestId(`tool-${id}`).dblclick();
+    }
+    await expect(page.locator('.tool-card.is-detached')).toHaveCount(4);
+    await page.getByTestId('lottery-draw').click();
+    await expect(page.locator('.result-student')).toHaveCount(1);
+    await page.getByTestId('lottery-collapse').click();
+    await page.getByRole('button', { name: '收起侧边栏' }).click();
+    await page.getByTestId('expand-sidebar').click();
+    for (const id of ['notices', 'duty', 'current', 'schedule']) {
+      await page.locator(`.${id}-card .close-button`).click();
+    }
+    await expect(page.locator('.tool-card')).toHaveCount(0);
+  } finally { await app.close(); }
 });
 
 test('登记 U 盘插入自动解锁且拔出后不重新锁定', async ({}, testInfo) => {

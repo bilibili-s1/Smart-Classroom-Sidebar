@@ -315,6 +315,7 @@ export interface DesktopApi {
   showSidebar: () => Promise<void>;
   setIgnoreMouse: (ignore: boolean) => Promise<void>;
   getIgnoreMouse: () => Promise<boolean>;
+  onPointerSample: (callback: (sample: { x: number; y: number; ignore: boolean }) => void) => () => void;
   quit: () => Promise<void>;
   startComputerLock: () => Promise<{ ok: boolean; error?: string }>;
   unlockComputerWithPassword: (password: string) => Promise<{ ok: boolean; error?: string }>;

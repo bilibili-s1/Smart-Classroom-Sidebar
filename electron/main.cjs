@@ -31,6 +31,7 @@ const {
 } = require('./lottery-core.cjs');
 
 const testMode = process.env.CLASSROOM_SIDEBAR_TEST === '1';
+const nativeMouse = !testMode || process.env.CLASSROOM_SIDEBAR_TEST_NATIVE_MOUSE === '1';
 const projectRoot = path.join(__dirname, '..');
 const dataDirectory = process.env.CLASSROOM_SIDEBAR_DATA_DIR
   ? path.resolve(process.env.CLASSROOM_SIDEBAR_DATA_DIR)
@@ -80,6 +81,7 @@ let noticeTimer = null;
 let lockAutoUnlockTimer = null;
 let lockTopmostTimer = null;
 let usbWatcher = null;
+let pendingUsbRefresh = null;
 const usbWatcherScript = path.join(__dirname, 'usb-watch.ps1');
 
 function readJson(file) {
@@ -421,12 +423,17 @@ function syncLotteryWithUsb() {
 }
 
 async function refreshUsb() {
-  if (!usbWatcher) {
-    usbDrives = await queryRemovableDrives();
-    sendToWindows('usb:changed', usbDrives);
+  if (usbWatcher) {
+    applyUsbState();
+    return usbDrives;
   }
-  applyUsbState();
-  return usbDrives;
+  if (!pendingUsbRefresh) {
+    pendingUsbRefresh = queryRemovableDrives().then(rows => {
+      applyUsbSnapshot(rows);
+      return usbDrives;
+    }).finally(() => { pendingUsbRefresh = null; });
+  }
+  return pendingUsbRefresh;
 }
 
 function applyUsbSnapshot(rows) {
@@ -900,8 +907,9 @@ function registerIpc() {
   ipcMain.handle('window:show-sidebar', () => showMainWindow());
 
   ipcMain.handle('window:ignore-mouse', (_event, ignore) => {
+    if (ignoreMouseEnabled === Boolean(ignore)) return;
     ignoreMouseEnabled = Boolean(ignore);
-    if (!testMode && mainWindow && !mainWindow.isDestroyed()) {
+    if (nativeMouse && mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.setIgnoreMouseEvents(ignoreMouseEnabled, { forward: true });
     }
   });
@@ -910,6 +918,8 @@ function registerIpc() {
     if (testMode || !mainWindow || mainWindow.isDestroyed()) return;
     // 悬浮层默认不可聚焦，避免点击抽签球时把 PPT 等前台窗口切走。
     mainWindow.setFocusable(Boolean(focusable));
+    // On Windows setFocusable(true) also calls SetSkipTaskbar(false).
+    if (process.platform === 'win32' && focusable) mainWindow.setSkipTaskbar(true);
     if (focusable) mainWindow.focus();
   });
   ipcMain.handle('app:migration-notes', () => migrationNotes);
@@ -977,7 +987,12 @@ function createWindow() {
     y: testMode ? 0 : workArea.y,
     width: testMode ? 1440 : workArea.width,
     height: testMode ? 900 : workArea.height,
+    title: '',
+    type: process.platform === 'win32' ? 'toolbar' : undefined,
+    minimizable: false,
     frame: false,
+    thickFrame: false,
+    titleBarStyle: 'hidden',
     transparent: !testMode,
     backgroundColor: testMode ? '#edf2f8' : '#00000000',
     show: false,
@@ -986,7 +1001,6 @@ function createWindow() {
     fullscreenable: false,
     hasShadow: false,
     skipTaskbar: true,
-    autoHideMenuBar: true,
     alwaysOnTop: !testMode,
     icon: path.join(projectRoot, 'assets', 'app-icon.png'),
     webPreferences: {
@@ -997,12 +1011,37 @@ function createWindow() {
       backgroundThrottling: false,
     },
   });
+  mainWindow.removeMenu();
+  // Keep the accessible document title without copying it into the native caption.
+  mainWindow.on('page-title-updated', event => event.preventDefault());
   if (!testMode) mainWindow.setAlwaysOnTop(true, 'screen-saver');
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (url !== mainWindow.webContents.getURL()) event.preventDefault();
   });
   mainWindow.setSkipTaskbar(true);
+  if (nativeMouse) {
+    const overlay = mainWindow;
+    let timer;
+    const syncPointer = () => {
+      if (locked || overlay.isDestroyed() || !overlay.isVisible()) return;
+      const cursor = screen.getCursorScreenPoint();
+      const bounds = overlay.getContentBounds();
+      const zoom = overlay.webContents.getZoomFactor();
+      overlay.webContents.send('window:pointer-sample', {
+        x: (cursor.x - bounds.x) / zoom, y: (cursor.y - bounds.y) / zoom, ignore: ignoreMouseEnabled,
+      });
+    };
+    const stop = () => { clearInterval(timer); timer = undefined; };
+    overlay.on('show', () => {
+      stop();
+      syncPointer();
+      timer = setInterval(syncPointer, 200);
+      timer.unref();
+    });
+    overlay.on('hide', stop);
+    overlay.on('closed', stop);
+  }
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
     if (!testMode) {

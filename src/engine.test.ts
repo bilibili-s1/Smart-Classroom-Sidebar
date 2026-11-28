@@ -15,6 +15,7 @@ import {
   getReminder,
   getWeekParity,
   pruneExpiredOverrides,
+  schoolDayOffset,
 } from './engine';
 import type { Announcement, AppSettings, CourseData, TemporaryOverride, TimetableData, WeekParitySettings } from './types';
 
@@ -22,6 +23,22 @@ const timetable = timetableJson as TimetableData;
 const courses = coursesJson as unknown as CourseData;
 const parity: WeekParitySettings = { referenceDate: '2026-09-07', referenceParity: 'odd' };
 const noOverrides: TemporaryOverride[] = [];
+
+it('值日轮换不含起始日、跳过周日，长跨度与逐日计数相同', () => {
+  for (let weekday = 1; weekday <= 7; weekday++) {
+    const start = new Date(2026, 1, weekday, 12);
+    const cursor = new Date(start);
+    let expected = 0;
+    for (let offset = 0; offset < 42; offset++) {
+      expect(schoolDayOffset(dateKey(start), dateKey(cursor))).toBe(expected);
+      cursor.setDate(cursor.getDate() + 1);
+      if (cursor.getDay() !== 0) expected++;
+    }
+  }
+  expect(schoolDayOffset('2000-01-01', '2400-01-01')).toBe(146097 * 6 / 7);
+  expect(schoolDayOffset('2026-03-01', '2026-02-01')).toBe(0);
+  expect(schoolDayOffset('bad', '2026-03-01')).toBe(0);
+});
 
 const baseSettings = {
   preparationBellMinutes: 2,

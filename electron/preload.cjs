@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('desktopApi', {
   showSidebar: () => ipcRenderer.invoke('window:show-sidebar'),
   setIgnoreMouse: (ignore) => ipcRenderer.invoke('window:ignore-mouse', ignore),
   getIgnoreMouse: () => ipcRenderer.invoke('window:get-ignore-mouse'),
+  onPointerSample: (callback) => subscribe('window:pointer-sample', callback),
   quit: () => ipcRenderer.invoke('app:quit'),
   startComputerLock: () => ipcRenderer.invoke('lock:start'),
   unlockComputerWithPassword: (password) => ipcRenderer.invoke('lock:unlock-password', password),

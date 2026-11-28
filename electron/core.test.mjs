@@ -1,4 +1,6 @@
-const test = require('node:test');
+import { test } from 'vitest';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
 const assert = require('node:assert/strict');
 const {
   normalizeDriveLetter,

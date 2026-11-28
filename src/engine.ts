@@ -231,13 +231,9 @@ export function schoolDayOffset(startDate: string, day: string): number {
   const end = parseDateKey(day);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 0;
   if (end.getTime() <= start.getTime()) return 0;
-  const cursor = new Date(start);
-  let count = 0;
-  while (cursor.getTime() < end.getTime()) {
-    cursor.setDate(cursor.getDate() + 1);
-    if (cursor.getDay() !== 0) count += 1;
-  }
-  return count;
+  const days = Math.round((end.getTime() - start.getTime()) / 86_400_000);
+  const sundays = Math.floor((days + start.getDay()) / 7);
+  return days - sundays;
 }
 
 export function getDutyInfo(day: string, now: Date, settings: DutySettings, studentNames: string[] = []): DutyInfo {
@@ -335,29 +331,10 @@ export function getClassStatus(courses: CourseOccurrence[], now: Date): ClassSta
   const time = now.getTime();
   const current = courses.find((item) => item.startAt.getTime() <= time && item.endAt.getTime() > time);
   if (current) return 'class';
-  const soon = courses
-    .filter((item) => item.startAt.getTime() > time && item.preparationBell)
-    .filter((item) => atTime(item.date, item.preparationBell as string).getTime() <= time)
-    .sort((a, b) => a.startAt.getTime() - b.startAt.getTime())[0];
+  const soon = courses.some((item) => item.startAt.getTime() > time && item.preparationBell
+    && atTime(item.date, item.preparationBell).getTime() <= time);
   return soon ? 'soon' : 'rest';
 }
 
 /** 找出下一次同名课程在未来 7 天内的日期，用于“下次该课是什么时候”。 */
-export function findNextSameCourseWithinWeek(
-  courseName: string,
-  now: Date,
-  timetable: TimetableData,
-  courseData: CourseData,
-  paritySettings: WeekParitySettings,
-  overrides: TemporaryOverride[],
-  dayOverrides: DayOverride[] = [],
-): CourseOccurrence | null {
-  for (let offset = 0; offset <= 7; offset += 1) {
-    const day = dateKey(addDays(now, offset));
-    const referenceTime = offset === 0 ? now : atTime(day, '00:00');
-    const courses = getCoursesForDate(day, timetable, courseData, paritySettings, overrides, referenceTime, dayOverrides);
-    const match = courses.find((item) => item.course === courseName && item.startAt.getTime() > now.getTime());
-    if (match) return match;
-  }
-  return null;
-}
+export const findNextSameCourseWithinWeek = findNextSameCourse;

@@ -21,7 +21,7 @@ test('migrates a legacy store without discarding the original', async ({ onTestF
     overrides: [{ id: 1, expiresAt: '2000-01-01' }], layout: { position: 'right' } };
   const d = await desktop(onTestFinished, { prepare({ write }) { write('store.json', legacy); } });
   expect(d.read('store.json.v1.bak')).toEqual(legacy);
-  expect(d.read('store.json')).toMatchObject({ version: 5, layout: { position: 'right' },
+  expect(d.read('store.json')).toMatchObject({ version: 6, layout: { position: 'right' },
     overrides: [], settings: { schoolName: 'Legacy', countdowns: expect.arrayContaining([
       expect.objectContaining({ id: 'gaokao', target: '2001-06-07T09:00' }),
       expect.objectContaining({ id: 'zhongkao', target: '2001-06-14T09:00' }),

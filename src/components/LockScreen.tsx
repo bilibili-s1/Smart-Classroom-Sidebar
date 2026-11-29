@@ -58,7 +58,7 @@ export function LockScreen() {
     if (!bootstrap) return null;
     const effective = getEffectiveCourseData(bootstrap.courses, bootstrap.store.settings);
     const timetable = getEffectiveTimetable(bootstrap.timetable, bootstrap.store.settings);
-    const courses = getCoursesForDate(dateKey(now), timetable, effective, bootstrap.store.settings.weekParity, bootstrap.store.overrides, now);
+    const courses = getCoursesForDate(dateKey(now), timetable, effective, bootstrap.store.settings.weekParity, bootstrap.store.overrides, now, bootstrap.store.settings.dayOverrides);
     return courses.find((course) => course.startAt > now) || null;
   }, [bootstrap, now]);
   const detail = nextCourse && bootstrap ? getEffectiveCourseData(bootstrap.courses, bootstrap.store.settings).courseDetails[nextCourse.course] : undefined;

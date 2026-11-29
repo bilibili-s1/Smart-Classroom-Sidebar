@@ -8,12 +8,28 @@ function normalizeDriveLetter(value) {
 
 function isAllowedDrive(value) {
   const drive = normalizeDriveLetter(value);
-  return /^[A-Z]:$/.test(drive) && drive !== 'C:' && drive !== 'D:';
+  return /^[A-Z]:$/.test(drive) && drive !== 'C:';
+}
+
+function isRemovableDrive(drive) {
+  if (!drive) return false;
+  if (drive.registerable === false) return false;
+  const type = String(drive.driveType || '').trim().toUpperCase();
+  return !type || type === 'REMOVABLE' || type === '2';
 }
 
 function validateUsbKey(key) {
   if (!key || !String(key.volumeLabel || '').trim()) return '请填写 U 盘卷标';
-  if (!isAllowedDrive(key.driveLetter)) return '盘符无效：不能添加 C: 或 D:，请选择可移动盘盘符';
+  if (!isAllowedDrive(key.driveLetter)) return '盘符无效：不能添加 C:；D: 仅在识别为可移动磁盘时可登记';
+  return null;
+}
+
+/** 已检测到该盘符时，拒绝把本地固定磁盘登记为 U 盘。 */
+function validateUsbKeyDevice(key, drives) {
+  if (!isAllowedDrive(key?.driveLetter)) return validateUsbKey(key);
+  const drive = (Array.isArray(drives) ? drives : [])
+    .find((item) => normalizeDriveLetter(item?.driveLetter) === normalizeDriveLetter(key.driveLetter));
+  if (drive && !isRemovableDrive(drive)) return '本地固定磁盘不能登记为 U 盘';
   return null;
 }
 
@@ -76,7 +92,7 @@ function isValidStore(store) {
   return Boolean(store && store.settings && store.layout && Array.isArray(store.overrides) && Array.isArray(store.announcements) && store.password?.salt && store.password?.hash);
 }
 
-const CURRENT_STORE_VERSION = 5;
+const CURRENT_STORE_VERSION = 6;
 
 function validateClassroomSettings(settings) {
   if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return '学校和班级设置格式无效';
@@ -156,7 +172,7 @@ function normalizeReminders(value, fallback = []) {
     .filter((item) => item.time && item.text);
 }
 
-function normalizeSaturdayCourses(value, fallback = []) {
+function normalizeWeekendCourses(value, fallback = []) {
   if (!Array.isArray(value)) return fallback;
   return value
     .map((item, index) => ({
@@ -164,8 +180,31 @@ function normalizeSaturdayCourses(value, fallback = []) {
       course: String(item?.course || '').slice(0, 30),
       start: isClockTime(item?.start) ? String(item.start).trim() : '',
       end: isClockTime(item?.end) ? String(item.end).trim() : '',
+      note: String(item?.note || '').slice(0, 120),
     }))
     .filter((item) => item.course && item.start && item.end && item.start < item.end);
+}
+
+const normalizeSaturdayCourses = normalizeWeekendCourses;
+
+/** 可增删的节次：编号连续、时间合法，备注保留。空数组表示沿用内置作息表。 */
+function normalizePeriods(value, fallback = []) {
+  if (!Array.isArray(value)) return fallback;
+  const result = [];
+  for (const [index, item] of value.entries()) {
+    const start = String(item?.start || '').trim();
+    const end = String(item?.end || '').trim();
+    if (!isClockTime(start) || !isClockTime(end) || start >= end) continue;
+    result.push({
+      period: index + 1,
+      name: String(item?.name || `第${index + 1}节课`).slice(0, 30),
+      start,
+      end,
+      preparationBell: isClockTime(item?.preparationBell) ? String(item.preparationBell).trim() : null,
+      note: String(item?.note || '').slice(0, 120),
+    });
+  }
+  return result;
 }
 
 /**
@@ -233,6 +272,26 @@ function migrateStore(saved, defaults) {
     store.settings.countdowns = list;
     notes.push('班级设置已合并到学校设置；新增中考倒计时，考试月日和时间可配置，年份按年级自动计算');
   }
+  if (fromVersion < 6) {
+    const supervisor = String(store.settings.eveningSupervisor || '').trim();
+    if (supervisor) {
+      const details = store.settings.courseDetails || {};
+      const evening = { teacher: '', location: '', supplies: '', notes: '', ...(details['晚自习'] || {}) };
+      if (!evening.teacher) evening.teacher = supervisor;
+      details['晚自习'] = evening;
+      store.settings.courseDetails = details;
+      notes.push('晚自习看班老师已迁移为“晚自习”课程详情中的任课教师，可在课程表编辑里修改');
+    }
+    delete store.settings.eveningSupervisor;
+    if (store.settings.lockBackground === 'assets/campus-honglou.png') {
+      store.settings.lockBackground = 'assets/campus-honglou.webp';
+    }
+    store.settings.reminders = (Array.isArray(store.settings.reminders) ? store.settings.reminders : [])
+      .filter((item) => item?.id !== 'evening-supervisor');
+    store.settings.periods = normalizePeriods(store.settings.periods, defaults.settings?.periods || []);
+    store.settings.sundayCourses = normalizeWeekendCourses(store.settings.sundayCourses, defaults.settings?.sundayCourses || []);
+    notes.push('晚自习已改为普通课程，时间设置中的晚自习专用项已移除；周六、周日课程和节次均可在课程表编辑中增删');
+  }
   const countdowns = Array.isArray(store.settings.countdowns) ? [...store.settings.countdowns] : [];
   if (!countdowns.some(item => item.id === 'gaokao')) {
     countdowns.push({ id: 'gaokao', name: '高考倒计时', target: '2001-06-07T09:00', showCountdown: false, notify: false, popupSeconds: 10 });
@@ -268,7 +327,9 @@ function migrateStore(saved, defaults) {
 module.exports = {
   normalizeDriveLetter,
   isAllowedDrive,
+  isRemovableDrive,
   validateUsbKey,
+  validateUsbKeyDevice,
   validateClassroomSettings,
   findMatchingUsb,
   createPassword,
@@ -283,6 +344,8 @@ module.exports = {
   normalizeCountdowns,
   normalizeReminders,
   normalizeSaturdayCourses,
+  normalizeWeekendCourses,
+  normalizePeriods,
   migrateStore,
   CURRENT_STORE_VERSION,
 };

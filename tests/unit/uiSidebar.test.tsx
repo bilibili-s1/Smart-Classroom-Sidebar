@@ -103,10 +103,12 @@ it('requires a valid password, then closes privileged settings when the bridge r
   expect(document.querySelector('.settings-panel')).toBeNull();
 });
 
-it('delivers the evening supervisor reminder only once at the configured minute', async () => {
+it('delivers a custom reminder only once at the configured minute', async () => {
   vi.setSystemTime(new Date(2026, 8, 7, 17, 55, 59));
   const data = fixture();
-  data.store.settings.eveningSupervisor = 'Teacher B';
+  data.store.settings.reminders = [
+    { id: 'supervisor', time: '17:56', text: '晚自习看班老师：Teacher B', enabled: true },
+  ];
   const { api } = bridge(data);
   await render();
   await click(el('[aria-label="收起侧边栏"]'));

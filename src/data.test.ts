@@ -6,11 +6,13 @@ import type { AppSettings, CourseData } from './types';
 
 it('inherits Saturday lessons without sharing editable objects with the source', () => {
   const base: CourseData = structuredClone(coursesJson);
-  const settings: AppSettings = { ...defaults.settings, grade: 7, theme: 'light',
+  const settings = { ...defaults.settings, grade: 7, theme: 'light',
     weekParity: { referenceDate: '2026-09-07', referenceParity: 'odd' },
-    dayOverrides: [], saturdayCourses: [], fixedCourseOverrides: { '1-1': 'Art', '9-1': 'Ignored' } };
+    dayOverrides: [], saturdayCourses: undefined, sundayCourses: undefined,
+    fixedCourseOverrides: { '1-1': 'Art', '9-1': 'Ignored' } } as unknown as AppSettings;
   const effective = getEffectiveCourseData(base, settings);
   expect(effective.saturday).toEqual(base.saturday);
+  expect(getEffectiveCourseData(base, { ...settings, saturdayCourses: [] }).saturday).toEqual([]);
   expect(effective.weekdays['1'][0]).toBe('Art');
   effective.saturday[0].course = 'Changed';
   effective.weekdays['1'][0] = 'Changed';

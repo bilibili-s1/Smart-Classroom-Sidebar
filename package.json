@@ -1,6 +1,6 @@
 {
   "name": "classroom-sidebar",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "description": "无锡市第一中学离线课堂辅助侧边栏",
   "main": "electron/main.cjs",
@@ -40,7 +40,10 @@
     "productName": "无锡一中课堂侧边栏",
     "executableName": "ClassroomSidebar",
     "asar": true,
-    "electronLanguages": ["zh-CN", "en-US"],
+    "electronLanguages": [
+      "zh-CN",
+      "en-US"
+    ],
     "directories": {
       "output": "release"
     },

@@ -134,32 +134,36 @@ export function getCoursesForDate(
   dayOverrides: DayOverride[] = [],
 ): CourseOccurrence[] {
   const weekday = parseDateKey(day).getDay();
-  if (weekday === 0) return [];
   const special = (dayOverrides || []).find((item) => item.date === day);
   if (special?.type === 'holiday') return [];
-  const lookupDay = special?.type === 'makeup' && special.sourceDay ? Number(special.sourceDay) : weekday;
+  const lookupDay = special?.type === 'makeup' && special.sourceDay !== undefined
+    ? Number(special.sourceDay) : weekday;
+  if (lookupDay === 0 && special?.type !== 'makeup') return [];
   const parity = getWeekParity(day, paritySettings);
   let occurrences: CourseOccurrence[];
 
-  if (lookupDay === 6) {
-    occurrences = courseData.saturday.map((slot) => ({
+  if (lookupDay === 6 || lookupDay === 0) {
+    const slots = lookupDay === 6 ? courseData.saturday : (courseData.sunday ?? []);
+    const label = lookupDay === 6 ? '周六' : '周日';
+    occurrences = slots.map((slot) => ({
       id: `${day}-${slot.period}`,
       date: day,
       day: weekday,
       period: slot.period,
-      periodName: `周六第${slot.period}节`,
+      periodName: `${label}第${slot.period}节`,
       course: slot.course,
       start: slot.start,
       end: slot.end,
       startAt: atTime(day, slot.start),
       endAt: atTime(day, slot.end),
       preparationBell: minutesToTime(timeToMinutes(slot.start) - 2),
+      note: slot.note,
       source: 'fixed',
     }));
   } else {
     const values = courseData.weekdays[String(lookupDay)] ?? [];
-    occurrences = values.map((value, index) => {
-      const period = timetable.periods[index];
+    occurrences = timetable.periods.map((period, index) => {
+      const value = values[index] ?? '';
       return {
         id: `${day}-${period.period}`,
         date: day,
@@ -172,6 +176,7 @@ export function getCoursesForDate(
         startAt: atTime(day, period.start),
         endAt: atTime(day, period.end),
         preparationBell: period.preparationBell,
+        note: period.note,
         source: 'fixed' as const,
       };
     });
@@ -350,11 +355,12 @@ export function getSimulatedNow(enabled: boolean, value: string, realNow = new D
   return Number.isNaN(simulated.getTime()) ? realNow : simulated;
 }
 
-/** 应用设置中的节次时间覆盖：晚自习等时间可直接在设置里改。 */
+/** 应用设置中的节次结构与时间覆盖；节次可在课程表编辑中增删。 */
 export function getEffectivePeriods(timetable: TimetableData, settings: AppSettings): Period[] {
   const times = settings.periodTimes || {};
   const bellMinutes = Number.isFinite(settings.preparationBellMinutes) ? settings.preparationBellMinutes : 2;
-  return timetable.periods.map((period) => {
+  const source = settings.periods?.length ? settings.periods : timetable.periods;
+  return source.map((period) => {
     const override = times[String(period.period)];
     const start = override?.start || period.start;
     const end = override?.end || period.end;

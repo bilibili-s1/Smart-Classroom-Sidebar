@@ -30,6 +30,7 @@ import type {
   AppStore,
   CourseData,
   CourseDetail,
+  CourseValue,
   CountdownItem,
   DayOverride,
   Gender,
@@ -37,6 +38,7 @@ import type {
   SidebarPosition,
   Student,
   TemporaryOverride,
+  WeekendCourse,
   TimetableData,
   UsbDrive,
   UsbKey,
@@ -80,6 +82,7 @@ const WEEKDAYS = [
   { value: 4, label: '周四' },
   { value: 5, label: '周五' },
   { value: 6, label: '周六' },
+  { value: 0, label: '周日' },
 ];
 
 export function SettingsPanel(props: Props) {
@@ -129,7 +132,7 @@ export function SettingsPanel(props: Props) {
             {tab === 'roster' && <RosterSettings settings={settings} setSettings={setSettings} students={props.students} now={now} />}
             {tab === 'appearance' && <AppearanceSettings settings={settings} setSettings={setSettings} position={position} setPosition={setPosition} onResetLayout={props.onResetLayout} />}
             {tab === 'countdown' && <CountdownSettings settings={settings} setSettings={setSettings} />}
-            {tab === 'time' && <TimeSettings settings={settings} setSettings={setSettings} timetable={timetable} now={now} />}
+            {tab === 'time' && <TimeSettings settings={settings} setSettings={setSettings} now={now} />}
             {tab === 'security' && <SecuritySettings settings={settings} setSettings={setSettings} usbDrives={usbDrives} />}
             {tab === 'lock' && <LockSettings settings={settings} setSettings={setSettings} dataPath={props.dataPath} onResetLayout={props.onResetLayout} onRestored={props.onRestored} />}
             {tab === 'about' && <AboutSettings />}
@@ -182,14 +185,47 @@ function CourseEditorTab({ settings, setSettings, courses, timetable }: { settin
   const detail = settings.courseDetails[selectedCourse] || { teacher: '', location: '', supplies: '', notes: '' };
   const patch = (value: Partial<AppSettings>) => setSettings({ ...settings, ...value });
 
+  const periods = settings.periods?.length ? settings.periods : timetable.periods;
+
   function periodTime(period: number): { start: string; end: string } {
-    const base = timetable.periods.find((item) => item.period === period);
+    const base = periods.find((item) => item.period === period);
     return settings.periodTimes?.[String(period)] || { start: base?.start || '08:00', end: base?.end || '08:40' };
   }
 
   function setPeriodTime(period: number, field: 'start' | 'end', value: string) {
     const current = periodTime(period);
-    patch({ periodTimes: { ...settings.periodTimes, [String(period)]: { ...current, [field]: value } } });
+    const times = { ...settings.periodTimes, [String(period)]: { ...current, [field]: value } };
+    patch({ periodTimes: times, periods: periods.map((item) => item.period === period ? { ...item, [field]: value } : item) });
+  }
+
+  function setPeriodNote(period: number, value: string) {
+    patch({ periods: periods.map((item) => item.period === period ? { ...item, note: value } : item) });
+  }
+
+  function rebuildPeriods(list: typeof periods) {
+    const renumbered = list.map((item, index) => ({ ...item, period: index + 1 }));
+    const times = Object.fromEntries(renumbered.map((item) => [String(item.period), { start: item.start, end: item.end }]));
+    const overrides: Record<string, CourseValue> = {};
+    for (const day of [1, 2, 3, 4, 5]) {
+      const values = renumbered.map((_, index) => settings.fixedCourseOverrides[`${day}-${index + 1}`]
+        ?? courses.weekdays[String(day)]?.[index]);
+      values.forEach((value, index) => {
+        const text = subjectText(value);
+        if (text) overrides[`${day}-${index + 1}`] = parseSubjectText(text);
+      });
+    }
+    patch({ periods: renumbered, periodTimes: times, fixedCourseOverrides: overrides });
+  }
+
+  function addPeriod() {
+    const last = periods[periods.length - 1];
+    const start = last?.end || '19:00';
+    const end = `${String(Math.min(23, Number(start.slice(0, 2)) + 1)).padStart(2, '0')}:00`;
+    rebuildPeriods([...periods, { period: periods.length + 1, name: `第${periods.length + 1}节课`, start, end, preparationBell: null, note: '' }]);
+  }
+
+  function removePeriod(period: number) {
+    rebuildPeriods(periods.filter((item) => item.period !== period));
   }
 
   function setSubject(day: number, period: number, text: string) {
@@ -205,31 +241,50 @@ function CourseEditorTab({ settings, setSettings, courses, timetable }: { settin
     patch({ courseDetails: { ...settings.courseDetails, [selectedCourse]: { ...detail, ...value } } });
   }
 
-  function setSaturday(index: number, field: 'course' | 'start' | 'end', value: string) {
-    const list = (settings.saturdayCourses?.length ? settings.saturdayCourses : courses.saturday).map((item) => ({ ...item }));
-    const target = list[index];
-    if (!target) return;
-    target[field] = value;
-    patch({ saturdayCourses: list });
+  const weekend = (day: 6 | 0): WeekendCourse[] => day === 6
+    ? (settings.saturdayCourses ?? courses.saturday.map((item) => ({ ...item })))
+    : (settings.sundayCourses ?? courses.sunday?.map((item) => ({ ...item })) ?? []);
+
+  function patchWeekend(day: 6 | 0, list: WeekendCourse[]) {
+    patch(day === 6 ? { saturdayCourses: list } : { sundayCourses: list });
   }
 
-  const saturdayCourses = settings.saturdayCourses?.length ? settings.saturdayCourses : courses.saturday;
+  function setWeekend(day: 6 | 0, index: number, field: keyof WeekendCourse, value: string) {
+    const list = weekend(day).map((item) => ({ ...item }));
+    if (!list[index]) return;
+    (list[index] as Record<string, string | number>)[field] = field === 'period' ? Number(value) : value;
+    patchWeekend(day, list);
+  }
+
+  function addWeekend(day: 6 | 0) {
+    const list = weekend(day).map((item) => ({ ...item }));
+    const last = list[list.length - 1];
+    const start = last?.end || '08:00';
+    const end = `${String(Math.min(23, Number(start.slice(0, 2)) + 1)).padStart(2, '0')}:00`;
+    list.push({ period: list.length + 1, course: '', start, end, note: '' });
+    patchWeekend(day, list);
+  }
+
+  function removeWeekend(day: 6 | 0, index: number) {
+    patchWeekend(day, weekend(day).filter((_, i) => i !== index).map((item, i) => ({ ...item, period: i + 1 })));
+  }
 
   return (
     <SettingsSection title="课程表编辑" description="按周课表直接编辑：每行可改上课时间、下课时间和各科课程，单双周课程用“/”分隔（例如 美术/音乐）。原始转录保持不变，本地调整优先应用。">
       <div className="week-editor">
         <div className="week-editor-head">
-          <span>节次</span><span>时间</span>
-          {WEEKDAYS.slice(0, 5).map((day) => <span key={day.value}>{day.label}</span>)}
+          <span>节次</span><span>时间</span><span>备注</span>
+          {WEEKDAYS.map((day) => <span key={day.value}>{day.label}</span>)}
         </div>
-        {timetable.periods.map((period) => (
+        {periods.map((period) => (
           <div className="week-editor-row" key={period.period}>
-            <span className="week-editor-period"><strong>第 {period.period} 节</strong><small>{period.name.replace(/^第.*?节课/, '')}</small></span>
+            <span className="week-editor-period"><strong>第 {period.period} 节</strong><small>{period.name}</small></span>
             <span className="week-editor-time">
               <input type="time" value={periodTime(period.period).start} onChange={(event) => setPeriodTime(period.period, 'start', event.target.value)} aria-label={`第${period.period}节上课时间`} />
               <input type="time" value={periodTime(period.period).end} onChange={(event) => setPeriodTime(period.period, 'end', event.target.value)} aria-label={`第${period.period}节下课时间`} />
             </span>
-            {WEEKDAYS.slice(0, 5).map((day) => (
+            <input className="week-editor-note" value={period.note || ''} onChange={(event) => setPeriodNote(period.period, event.target.value)} placeholder="如：含眼保健操、晚自习" aria-label={`第${period.period}节备注`} data-testid={`period-note-${period.period}`} />
+            {WEEKDAYS.map((day) => (
               <input
                 key={day.value}
                 className="week-editor-cell"
@@ -240,24 +295,34 @@ function CourseEditorTab({ settings, setSettings, courses, timetable }: { settin
                 data-testid={`week-cell-${day.value}-${period.period}`}
               />
             ))}
+            <button className="icon-button danger" onClick={() => removePeriod(period.period)} aria-label={`删除第${period.period}节`} data-testid={`period-remove-${period.period}`}><Trash2 size={16} /></button>
           </div>
         ))}
       </div>
-      <p className="muted-text">第 11、12 节为两节晚自习（18:00-18:50、19:00-19:50），时间可在“时间设置”中调整。</p>
+      <div className="row-actions"><button className="button secondary" onClick={addPeriod} data-testid="period-add"><Plus size={18} />添加一节课</button></div>
+      <p className="muted-text">每节课的时间与备注均可单独修改；晚自习与其他课一样是普通节次，看班老师请在下方“课程详情”里选择“晚自习”后填写。</p>
 
-      <div className="subsection">
-        <div className="subsection-title"><div><h3>周六课程</h3><p>周六按用户指定的时刻单独安排，可在此微调。</p></div></div>
-        <div className="saturday-editor">
-          {saturdayCourses.map((item, index) => (
-            <div className="saturday-row" key={`${item.period}-${index}`}>
-              <span>第 {item.period} 节</span>
-              <input value={item.course} onChange={(event) => setSaturday(index, 'course', event.target.value)} aria-label={`周六第${item.period}节课程`} />
-              <input type="time" value={item.start} onChange={(event) => setSaturday(index, 'start', event.target.value)} aria-label={`周六第${item.period}节上课时间`} />
-              <input type="time" value={item.end} onChange={(event) => setSaturday(index, 'end', event.target.value)} aria-label={`周六第${item.period}节下课时间`} />
+      {([6, 0] as const).map((day) => {
+        const label = day === 6 ? '周六' : '周日';
+        return (
+          <div className="subsection" key={day}>
+            <div className="subsection-title"><div><h3>{label}课程</h3><p>{label}每节课的时间、课程与备注均可单独增删改。</p></div></div>
+            <div className="saturday-editor">
+              {weekend(day).map((item, index) => (
+                <div className="saturday-row" key={`${day}-${index}`}>
+                  <span>第 {item.period} 节</span>
+                  <input value={item.course} onChange={(event) => setWeekend(day, index, 'course', event.target.value)} aria-label={`${label}第${item.period}节课程`} data-testid={`weekend-${day}-course-${index}`} />
+                  <input type="time" value={item.start} onChange={(event) => setWeekend(day, index, 'start', event.target.value)} aria-label={`${label}第${item.period}节上课时间`} data-testid={`weekend-${day}-start-${index}`} />
+                  <input type="time" value={item.end} onChange={(event) => setWeekend(day, index, 'end', event.target.value)} aria-label={`${label}第${item.period}节下课时间`} data-testid={`weekend-${day}-end-${index}`} />
+                  <input value={item.note || ''} onChange={(event) => setWeekend(day, index, 'note', event.target.value)} aria-label={`${label}第${item.period}节备注`} data-testid={`weekend-${day}-note-${index}`} />
+                  <button className="icon-button danger" onClick={() => removeWeekend(day, index)} aria-label={`删除${label}第${item.period}节`} data-testid={`weekend-${day}-remove-${index}`}><Trash2 size={16} /></button>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      </div>
+            <div className="row-actions"><button className="button secondary" onClick={() => addWeekend(day)} data-testid={`weekend-${day}-add`}><Plus size={18} />添加{label}课程</button></div>
+          </div>
+        );
+      })}
 
       <div className="subsection">
         <div className="subsection-title"><div><h3>课程详情</h3><p>原图没有这些字段，默认留空，由老师填写。</p></div></div>
@@ -540,7 +605,7 @@ function CountdownSettings({ settings, setSettings }: { settings: AppSettings; s
         <button className="button primary" onClick={add}><Plus size={18} />添加倒计时</button>
       </div>
       <div className="subsection">
-        <div className="subsection-title"><div><h3>课堂提醒</h3><p>12:20 地面卫生检查、17:56 晚自习看班老师已预置，可修改时间、文字或关闭。</p></div></div>
+        <div className="subsection-title"><div><h3>课堂提醒</h3><p>预置了 12:20 地面卫生检查，可修改时间、文字、开关，也可自行添加提醒。</p></div></div>
         <div className="editor-list">
           {(settings.reminders || []).map((item) => (
             <div className="override-list-row" key={item.id}>
@@ -562,21 +627,11 @@ function CountdownSettings({ settings, setSettings }: { settings: AppSettings; s
 
 /* ---------------- 7. 时间设置 ---------------- */
 
-function TimeSettings({ settings, setSettings, timetable, now }: { settings: AppSettings; setSettings: (value: AppSettings) => void; timetable: TimetableData; now: Date }) {
+function TimeSettings({ settings, setSettings, now }: { settings: AppSettings; setSettings: (value: AppSettings) => void; now: Date }) {
   const patch = (value: Partial<AppSettings>) => setSettings({ ...settings, ...value });
-  const evening = [11, 12].map((period) => settings.periodTimes?.[String(period)] || {
-    start: timetable.periods.find((item) => item.period === period)?.start || '18:00',
-    end: timetable.periods.find((item) => item.period === period)?.end || '18:50',
-  });
-
-  function setEvening(index: number, field: 'start' | 'end', value: string) {
-    const period = 11 + index;
-    const current = settings.periodTimes?.[String(period)] || evening[index];
-    patch({ periodTimes: { ...settings.periodTimes, [String(period)]: { ...current, [field]: value } } });
-  }
 
   return (
-    <SettingsSection title="时间设置" description="单双周基准、模拟时间、预备铃、晚自习时间都在这里设置。放学时间按当日最后一节（含晚自习）结束时间自动计算。">
+    <SettingsSection title="时间设置" description="单双周基准、模拟时间与预备铃设置。每节课的时间在“课程表编辑”中单独调整，放学时间按当日最后一节结束时间自动计算。">
       <div className="subsection">
         <div className="subsection-title"><div><h3>单双周</h3><p>选择“某周为单周”作为锚点，本周单双周自动推算。</p></div></div>
         <div className="form-grid two"><Field label="基准日期"><input type="date" value={settings.weekParity.referenceDate} onChange={(e) => patch({ weekParity: { ...settings.weekParity, referenceDate: e.target.value } })} /></Field><Field label="基准日期所在周"><select value={settings.weekParity.referenceParity} onChange={(e) => patch({ weekParity: { ...settings.weekParity, referenceParity: e.target.value as 'odd' | 'even' } })}><option value="odd">单周</option><option value="even">双周</option></select></Field></div>
@@ -586,17 +641,9 @@ function TimeSettings({ settings, setSettings, timetable, now }: { settings: App
         <Field label="模拟时间"><input type="datetime-local" step={1} value={settings.simulation.dateTime} onChange={(e) => patch({ simulation: { ...settings.simulation, dateTime: e.target.value } })} data-testid="simulation-datetime" /></Field>
       </div>
       <div className="subsection">
-        <div className="subsection-title"><div><h3>预备铃与晚自习</h3><p>预备铃默认上课前 2 分钟；两节晚自习时间为 18:00-18:50 与 19:00-19:50。</p></div></div>
+        <div className="subsection-title"><div><h3>预备铃</h3><p>预备铃默认上课前 2 分钟，可按需要调整。</p></div></div>
         <Field label="预备铃提前分钟数"><input type="number" min={0} max={15} value={settings.preparationBellMinutes} onChange={(e) => patch({ preparationBellMinutes: Math.max(0, Math.min(15, Number(e.target.value) || 0)) })} /></Field>
-        <div className="form-grid two">
-          <Field label="第一节晚自习"><div className="inline-times"><input type="time" value={evening[0].start} onChange={(e) => setEvening(0, 'start', e.target.value)} /><input type="time" value={evening[0].end} onChange={(e) => setEvening(0, 'end', e.target.value)} /></div></Field>
-          <Field label="第二节晚自习"><div className="inline-times"><input type="time" value={evening[1].start} onChange={(e) => setEvening(1, 'start', e.target.value)} /><input type="time" value={evening[1].end} onChange={(e) => setEvening(1, 'end', e.target.value)} /></div></Field>
-        </div>
-        <p className="muted-text">放学时间 = 当日最后一节（含晚自习）的结束时间，当前为 {evening[1].end}。</p>
-      </div>
-      <div className="subsection">
-        <div className="subsection-title"><div><h3>晚自习看班老师</h3><p>17:56 提醒会显示这位老师，留空则只显示提醒文字。</p></div></div>
-        <Field label="看班老师"><input value={settings.eveningSupervisor} onChange={(e) => patch({ eveningSupervisor: e.target.value })} placeholder="待填写" /></Field>
+        <p className="muted-text">放学时间 = 当日最后一节课的结束时间。</p>
       </div>
     </SettingsSection>
   );
@@ -622,7 +669,9 @@ function SecuritySettings({ settings, setSettings, usbDrives }: { settings: AppS
   }
   function addUsb() {
     const driveLetter = usbForm.driveLetter.trim().toUpperCase();
-    if (!/^[A-Z]:$/.test(driveLetter) || driveLetter === 'C:' || driveLetter === 'D:') return setMessage('不能添加 C: 或 D:，请输入有效可移动盘盘符，如 E:');
+    if (!/^[A-Z]:$/.test(driveLetter) || driveLetter === 'C:') return setMessage('不能添加 C:；D: 仅在识别为可移动磁盘时可登记，如 D: 或 E:');
+    const detected = drives.find((item) => item.driveLetter === driveLetter);
+    if (detected && (detected.registerable === false || detected.driveType === 'FIXED')) return setMessage('本地固定磁盘不能登记为 U 盘');
     if (!usbForm.volumeLabel.trim() && !usbForm.serialNumber.trim()) return setMessage('请填写 U 盘卷标或卷序列号');
     const key: UsbKey = { id: crypto.randomUUID(), name: usbForm.name.trim() || usbForm.volumeLabel.trim(), volumeLabel: usbForm.volumeLabel.trim(), driveLetter, serialNumber: usbForm.serialNumber.trim() };
     setSettings({ ...settings, usbKeys: [...settings.usbKeys, key] });
@@ -630,6 +679,7 @@ function SecuritySettings({ settings, setSettings, usbDrives }: { settings: AppS
   }
   const reasonText = (drive: UsbDrive) => {
     if (drive.reason === 'SYSTEM_DRIVE') return '系统盘不可登记';
+    if (drive.reason === 'FIXED_DISK' || drive.driveType === 'FIXED') return '本地固定磁盘不可登记';
     if (drive.reason === 'NO_IDENTITY') return '未读取到卷标与序列号';
     return drive.registerable === false ? '不可登记' : '可登记';
   };
@@ -657,7 +707,7 @@ function SecuritySettings({ settings, setSettings, usbDrives }: { settings: AppS
       </div>
 
       <div className="subsection">
-        <div className="subsection-title"><div><h3>登记 U 盘钥匙</h3><p>C: 与 D: 不可登记；卷标与序列号同时登记可避免盘符变化后错配。</p></div></div>
+        <div className="subsection-title"><div><h3>登记 U 盘钥匙</h3><p>C: 不可登记；D: 仅在识别为可移动磁盘时可登记，本地固定磁盘一律拒绝。卷标与序列号同时登记可避免盘符变化后错配。</p></div></div>
         <div className="form-grid two"><Field label="钥匙名称"><input value={usbForm.name} onChange={(e) => setUsbForm({ ...usbForm, name: e.target.value })} placeholder="如：办公室钥匙盘" /></Field><Field label="U 盘卷标"><input value={usbForm.volumeLabel} onChange={(e) => setUsbForm({ ...usbForm, volumeLabel: e.target.value })} placeholder="需与 Windows 卷标一致" /></Field><Field label="盘符"><input value={usbForm.driveLetter} onChange={(e) => setUsbForm({ ...usbForm, driveLetter: e.target.value })} maxLength={2} data-testid="usb-drive-input" /></Field><Field label="卷序列号"><input value={usbForm.serialNumber} onChange={(e) => setUsbForm({ ...usbForm, serialNumber: e.target.value })} placeholder="点击上方检测到的 U 盘自动填入" data-testid="usb-serial-input" /></Field></div>
         <button className="button primary" onClick={addUsb} data-testid="usb-add"><Plus size={18} />添加 U 盘钥匙</button>
         <div className="editor-list">{settings.usbKeys.map((key) => <div className="override-list-row" key={key.id}><div><strong>{key.name}</strong><span>{key.driveLetter} · 卷标 {key.volumeLabel || '未填写'} · 序列号 {key.serialNumber || '未登记（无法匹配抽签档案）'}</span></div><button className="icon-button danger" onClick={() => confirm('确定删除这个 U 盘钥匙吗？') && setSettings({ ...settings, usbKeys: settings.usbKeys.filter((item) => item.id !== key.id) })}><Trash2 size={19} /></button></div>)}</div>
@@ -686,8 +736,8 @@ function LockSettings({ settings, setSettings, dataPath, onResetLayout, onRestor
     <SettingsSection title="锁屏与系统" description="锁屏是课堂防误操作模拟，不是系统级安全锁屏；数据全部保存在本机，不依赖网络。">
       <div className="subsection">
         <div className="subsection-title"><div><h3>锁屏显示</h3><p>背景图、显示文字与下节课信息都可关闭。</p></div></div>
-        <Field label="锁屏背景图路径（相对程序目录或绝对路径，留空使用渐变）"><input value={settings.lockBackground} onChange={(e) => setSettings({ ...settings, lockBackground: e.target.value })} placeholder="assets/campus-honglou.png" /></Field>
-        <p className="muted-text lock-background-note">当前已内置用户提供的红楼照片 assets/campus-honglou.png；不会联网下载图片。</p>
+        <Field label="锁屏背景图路径（相对程序目录或绝对路径，留空使用渐变）"><input value={settings.lockBackground} onChange={(e) => setSettings({ ...settings, lockBackground: e.target.value })} placeholder="assets/campus-honglou.webp" /></Field>
+        <p className="muted-text lock-background-note">当前已内置用户提供的红楼照片 assets/campus-honglou.webp；不会联网下载图片。</p>
         <Field label="锁屏提示文字"><input value={options.displayText} onChange={(e) => patchOptions({ displayText: e.target.value })} /></Field>
         <label className="check-label"><input type="checkbox" checked={options.showNextCourse} onChange={(e) => patchOptions({ showNextCourse: e.target.checked })} />锁屏显示下节课信息</label>
         <label className="check-label"><input type="checkbox" checked={options.showHookStatus} onChange={(e) => patchOptions({ showHookStatus: e.target.checked })} />锁屏显示键盘钩子状态</label>

@@ -19,6 +19,7 @@
     { "period": 6, "course": "语文", "start": "12:10", "end": "12:50" },
     { "period": 7, "course": "英语", "start": "13:00", "end": "13:40" }
   ],
+  "sunday": [],
   "courseDetails": {
     "语文": { "teacher": "", "location": "", "supplies": "", "notes": "" },
     "数学": { "teacher": "", "location": "", "supplies": "", "notes": "" },

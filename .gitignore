@@ -9,4 +9,5 @@ classroom-sidebar-data/
 .electron-builder-cache/
 tests/runtime/
 tests/results/
+tests/unit/desktop-fixture-*/
 *.log

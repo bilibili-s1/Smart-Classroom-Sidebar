@@ -59,7 +59,7 @@ function Get-UsbDriveInfo {
     $serialText = if ($ok) { $serial.ToString('X8') } else { '' }
     $fsText = if ($ok) { $fileSystem.ToString().Trim() } else { '' }
     $drive = "$letter`:"
-    $registerable = ($drive -ne 'C:') -and ($drive -ne 'D:')
+    $registerable = ($drive -ne 'C:')
     $reason = ''
     if (-not $registerable) { $reason = 'SYSTEM_DRIVE' }
     elseif ((-not $volumeLabel) -and (-not $serialText)) { $reason = 'NO_IDENTITY' }

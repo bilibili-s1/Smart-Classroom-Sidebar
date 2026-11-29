@@ -47,7 +47,7 @@
       "manualAssignments": {}
     },
     "usbKeys": [],
-    "lockBackground": "assets/campus-honglou.png",
+    "lockBackground": "assets/campus-honglou.webp",
     "studentGenders": {},
     "preparationBellMinutes": 2,
     "periodTimes": {
@@ -73,15 +73,15 @@
       { "period": 6, "course": "语文", "start": "12:10", "end": "12:50" },
       { "period": 7, "course": "英语", "start": "13:00", "end": "13:40" }
     ],
+    "periods": [],
+    "sundayCourses": [],
     "countdowns": [
       { "id": "gaokao", "name": "高考倒计时", "target": "2001-06-07T09:00", "showCountdown": true, "notify": false, "popupSeconds": 10 },
       { "id": "zhongkao", "name": "中考倒计时", "target": "2001-06-14T09:00", "showCountdown": true, "notify": false, "popupSeconds": 10 }
     ],
     "reminders": [
-      { "id": "hygiene", "time": "12:20", "text": "检查地面卫生", "enabled": true },
-      { "id": "evening-supervisor", "time": "17:56", "text": "晚自习看班老师", "enabled": true }
+      { "id": "hygiene", "time": "12:20", "text": "检查地面卫生", "enabled": true }
     ],
-    "eveningSupervisor": "",
     "lockOptions": {
       "autoUnlockAt": "",
       "autoUnlockMinutes": 0,

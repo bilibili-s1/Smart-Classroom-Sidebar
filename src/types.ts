@@ -11,6 +11,7 @@ export interface Period {
   start: string;
   end: string;
   preparationBell: string | null;
+  note?: string;
 }
 
 export interface TimetableData {
@@ -36,7 +37,8 @@ export interface CourseData {
   className: string;
   sourceDate: string;
   weekdays: Record<string, CourseValue[]>;
-  saturday: Array<{ period: number; course: string; start: string; end: string }>;
+  saturday: WeekendCourse[];
+  sunday?: WeekendCourse[];
   courseDetails: Record<string, CourseDetail>;
   transcriptionNotes: string[];
 }
@@ -94,12 +96,14 @@ export interface PeriodTime {
   end: string;
 }
 
-export interface SaturdayCourse {
+export interface WeekendCourse {
   period: number;
   course: string;
   start: string;
   end: string;
+  note?: string;
 }
+export type SaturdayCourse = WeekendCourse;
 
 export interface AppSettings {
   schoolName: string;
@@ -126,10 +130,12 @@ export interface AppSettings {
   students?: Student[];
   preparationBellMinutes: number;
   periodTimes: Record<string, PeriodTime>;
+  periods?: Period[];
   saturdayCourses: SaturdayCourse[];
+  sundayCourses?: WeekendCourse[];
   countdowns: CountdownItem[];
   reminders: ReminderItem[];
-  eveningSupervisor: string;
+  eveningSupervisor?: string;
   lockOptions: LockOptions;
   classInfoBarVisible: boolean;
   statusIndicatorVisible: boolean;
@@ -208,6 +214,7 @@ export interface CourseOccurrence {
   startAt: Date;
   endAt: Date;
   preparationBell: string | null;
+  note?: string;
   source: 'fixed' | 'override';
 }
 

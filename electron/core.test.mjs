@@ -6,6 +6,7 @@ const {
   normalizeDriveLetter,
   isAllowedDrive,
   validateUsbKey,
+  validateUsbKeyDevice,
   findMatchingUsb,
   usbKeyMatchesDrive,
   createPassword,
@@ -19,13 +20,18 @@ const {
   CURRENT_STORE_VERSION,
 } = require('./core.cjs');
 
-test('C: 和 D: 永远不能作为 U 盘钥匙', () => {
+test('C: 永远不能作为 U 盘钥匙，D: 只在可移动盘时可登记', () => {
   assert.equal(isAllowedDrive('C:'), false);
-  assert.equal(isAllowedDrive('d:'), false);
+  assert.equal(isAllowedDrive('d:'), true);
   assert.equal(isAllowedDrive('E:'), true);
   assert.equal(normalizeDriveLetter('e'), 'E:');
   assert.ok(validateUsbKey({ volumeLabel: 'KEY', driveLetter: 'C:' }));
+  assert.equal(validateUsbKey({ volumeLabel: 'KEY', driveLetter: 'D:' }), null);
   assert.equal(validateUsbKey({ volumeLabel: 'KEY', driveLetter: 'E:' }), null);
+  assert.equal(validateUsbKeyDevice({ volumeLabel: 'KEY', driveLetter: 'D:' },
+    [{ driveLetter: 'D:', driveType: 'REMOVABLE', registerable: true }]), null);
+  assert.ok(validateUsbKeyDevice({ volumeLabel: 'KEY', driveLetter: 'D:' },
+    [{ driveLetter: 'D:', driveType: 'FIXED', registerable: false }]));
 });
 
 test('U 盘必须同时匹配卷标和盘符，支持多个钥匙', () => {

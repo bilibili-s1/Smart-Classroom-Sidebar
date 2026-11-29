@@ -516,7 +516,7 @@ test('U 盘盘符限制、匹配插入自动解锁和拔出锁定', async ({ }, 
     await page.getByLabel('U 盘卷标').fill('CLASS-KEY');
     await page.getByTestId('usb-drive-input').fill('C:');
     await page.getByTestId('usb-add').click();
-    await expect(page.locator('.form-message')).toContainText('不能添加 C: 或 D:');
+    await expect(page.locator('.form-message')).toContainText('不能添加 C:');
     await page.getByTestId('usb-drive-input').fill('E:');
     await page.getByTestId('usb-add').click();
     await page.getByTestId('settings-save').click();
@@ -531,6 +531,38 @@ test('U 盘盘符限制、匹配插入自动解锁和拔出锁定', async ({ }, 
     await expect(page.getByTestId('settings-panel')).toHaveCount(0, { timeout: 9000 });
     await page.getByTestId('settings-button').click();
     await expect(page.getByTestId('password-dialog')).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});
+
+test('D: 可移动盘可登记解锁，本地固定磁盘一律不可登记', async ({ }, testInfo) => {
+  const { app, page, fakeUsbFile } = await launchApp(testInfo, { fakeUsb: true });
+  try {
+    await unlock(page);
+    fs.writeFileSync(fakeUsbFile, JSON.stringify([{ driveLetter: 'D:', volumeLabel: 'LOCAL-DISK', driveType: 'FIXED' }]), 'utf8');
+    await page.getByTestId('settings-tab-security').click();
+    await page.getByRole('button', { name: '刷新' }).click();
+    await expect(page.getByTestId('usb-debug-panel')).toContainText('本地固定磁盘不可登记');
+    await page.getByLabel('U 盘卷标').fill('LOCAL-DISK');
+    await page.getByTestId('usb-drive-input').fill('D:');
+    await page.getByTestId('usb-add').click();
+    await expect(page.locator('.form-message')).toContainText('本地固定磁盘不能登记为 U 盘');
+
+    fs.writeFileSync(fakeUsbFile, JSON.stringify([{ driveLetter: 'D:', volumeLabel: 'CLASS-KEY', driveType: 'REMOVABLE' }]), 'utf8');
+    await page.getByRole('button', { name: '刷新' }).click();
+    await expect(page.getByTestId('usb-debug-panel')).toContainText('可登记');
+    await page.getByLabel('U 盘卷标').fill('CLASS-KEY');
+    await page.getByTestId('usb-drive-input').fill('D:');
+    await page.getByTestId('usb-add').click();
+    await page.getByTestId('settings-save').click();
+    await expect(page.locator('.save-message')).toHaveText('所有修改已保存');
+    fs.writeFileSync(fakeUsbFile, '[]', 'utf8');
+    await page.getByRole('button', { name: '立即锁定' }).click();
+    await expect(page.getByTestId('settings-panel')).toHaveCount(0);
+    await page.waitForTimeout(3000);
+    fs.writeFileSync(fakeUsbFile, JSON.stringify([{ driveLetter: 'D:', volumeLabel: 'CLASS-KEY', driveType: 'REMOVABLE' }]), 'utf8');
+    await expect(page.getByTestId('settings-button')).toContainText('设置已解锁', { timeout: 9000 });
   } finally {
     await app.close();
   }

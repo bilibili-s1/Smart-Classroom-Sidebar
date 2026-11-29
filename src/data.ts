@@ -8,11 +8,14 @@ export function getEffectiveCourseData(base: CourseData, settings: AppSettings):
     const period = Number(periodText);
     if (weekdays[day] && period >= 1 && period <= weekdays[day].length) weekdays[day][period - 1] = value;
   }
-  const saturday = settings.saturdayCourses?.length
+  const saturday = settings.saturdayCourses !== undefined
     ? settings.saturdayCourses.map((item) => ({ ...item }))
-    : base.saturday.map((item) => ({ ...item }));
+    : (base.saturday ?? []).map((item) => ({ ...item }));
+  const sunday = settings.sundayCourses !== undefined
+    ? settings.sundayCourses.map((item) => ({ ...item }))
+    : (base.sunday ?? []).map((item) => ({ ...item }));
   return { ...base, school: settings.schoolName, className: getClassDisplayName(settings),
-    weekdays, saturday, courseDetails: settings.courseDetails || base.courseDetails };
+    weekdays, saturday, sunday, courseDetails: settings.courseDetails || base.courseDetails };
 }
 
 export function getFixedCourseValue(courses: CourseData, day: number, period: number): CourseValue {
@@ -47,6 +50,7 @@ export function uniqueCourseNames(courses: CourseData, settings: AppSettings): s
     }
   });
   courses.saturday.forEach((item) => names.add(item.course));
+  (courses.sunday ?? []).forEach((item) => names.add(item.course));
   Object.keys(settings.fixedCourseOverrides || {}).forEach((key) => {
     const value = settings.fixedCourseOverrides[key];
     if (typeof value === 'string') names.add(value);

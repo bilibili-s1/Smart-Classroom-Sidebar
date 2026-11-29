@@ -166,9 +166,10 @@ it('stages duty assignments, roster genders, appearance, countdowns and clock se
   await fill(field('名称', countdown), 'Quiz');
   await click(el('input[type="checkbox"]', countdown));
   await click(button('添加提醒'));
+  await tab('courses');
+  await fill(field('选择课程'), '晚自习');
+  await fill(field('任课老师'), 'Instructor');
   await tab('time');
-  await fill(field('看班老师'), 'Instructor');
-  await fill(el('.inline-times input'), '18:05');
   await click(byId('simulation-enabled'));
   await fill(byId('simulation-datetime'), '2026-09-08T09:10');
   await tab('appearance');
@@ -185,8 +186,8 @@ it('stages duty assignments, roster genders, appearance, countdowns and clock se
   await click(byId('settings-save'));
   expect(api.updateSettings.mock.lastCall![0]).toMatchObject({
     studentGenders: { '1': 'female' }, duty: { manualAssignments: { '2026-09-07': ['A', 'B'] } },
-    theme: 'dark', eveningSupervisor: 'Instructor', statusIndicatorVisible: false,
-    simulation: { enabled: true }, periodTimes: { '11': { start: '18:05' } },
+    theme: 'dark', courseDetails: expect.objectContaining({ '晚自习': expect.objectContaining({ teacher: 'Instructor' }) }),
+    statusIndicatorVisible: false, simulation: { enabled: true },
     countdowns: expect.arrayContaining([expect.objectContaining({ name: 'Quiz', showCountdown: false })]),
     reminders: expect.arrayContaining([expect.objectContaining({ time: '12:30' })]),
   });
@@ -319,4 +320,33 @@ it('rejects invalid student fields and duplicate IDs, and closing settings disca
   await click(byId('settings-button'));
   await tab('roster');
   expect(document.querySelector('[data-testid="student-row-50"]')).toBeNull();
+});
+
+it('adds and removes periods and manages Saturday and Sunday lessons', async () => {
+  const { api } = await openSettings();
+  await tab('courses');
+  expect(document.querySelectorAll('.week-editor-row')).toHaveLength(12);
+  await click(byId('period-add'));
+  expect(document.querySelectorAll('.week-editor-row')).toHaveLength(13);
+  await fill(byId('period-note-5'), '含眼保健操');
+  await click(byId('period-remove-13'));
+  expect(document.querySelectorAll('.week-editor-row')).toHaveLength(12);
+  expect(document.querySelectorAll('[data-testid^="weekend-0-course-"]')).toHaveLength(0);
+  await click(byId('weekend-0-add'));
+  await fill(byId('weekend-0-course-0'), '数学');
+  await fill(byId('weekend-0-start-0'), '09:00');
+  await fill(byId('weekend-0-end-0'), '09:40');
+  expect(document.querySelectorAll('[data-testid^="weekend-0-course-"]')).toHaveLength(1);
+  await click(byId('weekend-6-add'));
+  await fill(byId('weekend-6-course-0'), '语文');
+  expect(document.querySelectorAll('[data-testid^="weekend-6-course-"]')).toHaveLength(8);
+  await click(byId('weekend-6-remove-7'));
+  expect(document.querySelectorAll('[data-testid^="weekend-6-course-"]')).toHaveLength(7);
+  await click(byId('settings-save'));
+  expect(api.updateSettings.mock.lastCall![0]).toMatchObject({
+    periods: expect.arrayContaining([expect.objectContaining({ period: 5, note: '含眼保健操' })]),
+    sundayCourses: [expect.objectContaining({ course: '数学', start: '09:00', end: '09:40' })],
+    saturdayCourses: expect.arrayContaining([expect.objectContaining({ course: '英语' })]),
+  });
+  expect(api.updateSettings.mock.lastCall![0].periods).toHaveLength(12);
 });

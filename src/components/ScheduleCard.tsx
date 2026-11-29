@@ -101,7 +101,7 @@ interface WeekViewProps extends Omit<Props, 'view' | 'onViewChange' | 'realNow'>
 
 function WeekView({ now, timetable, courses, settings, overrides, onOpenCourse }: WeekViewProps) {
   const monday = mondayOf(now);
-  const days = Array.from({ length: 6 }, (_, index) => dateKey(addDays(monday, index)));
+  const days = Array.from({ length: 7 }, (_, index) => dateKey(addDays(monday, index)));
   const coursesByDay = days.map(day => new Map(
     getCoursesForDate(day, timetable, courses, settings.weekParity, overrides, now, settings.dayOverrides)
       .map(course => [course.period, course]),
@@ -109,7 +109,7 @@ function WeekView({ now, timetable, courses, settings, overrides, onOpenCourse }
   return (
     <div className="week-table-wrap">
       <table className="week-table">
-        <thead><tr><th>节次</th>{days.map((day, index) => <th key={day} className={day === dateKey(now) ? 'is-today' : ''}><span>{DAY_NAMES[index + 1]}</span><small>{day.slice(5)}</small></th>)}</tr></thead>
+        <thead><tr><th>节次</th>{days.map((day, index) => <th key={day} className={day === dateKey(now) ? 'is-today' : ''}><span>{DAY_NAMES[(index + 1) % 7]}</span><small>{day.slice(5)}</small></th>)}</tr></thead>
         <tbody>
           {timetable.periods.map((period) => (
             <tr key={period.period}>
@@ -126,7 +126,7 @@ function WeekView({ now, timetable, courses, settings, overrides, onOpenCourse }
                       onClick={() => onOpenCourse(occurrence)}
                     >
                       <strong>{occurrence.course}</strong>
-                      {day === days[5] && <small>{occurrence.start}-{occurrence.end}</small>}
+                      {index >= 5 && <small>{occurrence.start}-{occurrence.end}</small>}
                       {occurrence.source === 'override' && <em>临时</em>}
                     </button>
                   </td>

@@ -164,7 +164,7 @@ export default function App() {
     }
   }, [now.getHours(), now.getMinutes()]);
 
-  // 12:20 地面卫生、17:56 晚自习看班老师等预置提醒：侧边栏收起或收进托盘时也用独立置顶窗口显示。
+  // 课堂提醒：侧边栏收起或收进托盘时也用独立置顶窗口显示。
   useEffect(() => {
     if (!store) return;
     const current = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
@@ -173,11 +173,8 @@ export default function App() {
       const key = `${item.id}-${dateKey(now)}-${item.time}`;
       if (lastNotice.current === key) continue;
       lastNotice.current = key;
-      const text = item.id === 'evening-supervisor' && store.settings.eveningSupervisor
-        ? `${item.text}：${store.settings.eveningSupervisor}`
-        : item.text;
-      setReminder({ key, text, kind: 'bell' });
-      void window.desktopApi.showNotice({ title: item.text, text, seconds: 12, tone: 'info' });
+      setReminder({ key, text: item.text, kind: 'bell' });
+      void window.desktopApi.showNotice({ title: item.text, text: item.text, seconds: 12, tone: 'info' });
     }
   }, [now.getHours(), now.getMinutes(), store?.settings.reminders]);
 

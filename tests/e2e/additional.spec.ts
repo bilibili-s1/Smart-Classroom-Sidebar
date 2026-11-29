@@ -346,7 +346,7 @@ test('设置十一栏齐全且关于页显示版本、协议与联系方式', as
     await expect(page.locator('.settings-nav button')).toHaveCount(expected.length);
     await page.getByTestId('settings-tab-about').click();
     await expect(page.getByTestId('about-panel')).toBeVisible();
-    await expect(page.getByTestId('about-version')).toHaveText('v1.2.0');
+    await expect(page.getByTestId('about-version')).toHaveText('v1.2.2');
     await expect(page.getByTestId('about-license')).toHaveText('GPL-3.0');
     await expect(page.getByTestId('about-email')).toHaveText('2696790695@qq.com');
     await expect(page.getByTestId('about-bilibili')).toHaveText('1811271842');
@@ -355,11 +355,41 @@ test('设置十一栏齐全且关于页显示版本、协议与联系方式', as
     await expect(page.locator('.week-editor-row')).toHaveCount(12);
     await expect(page.getByTestId('week-cell-1-11')).toBeVisible();
     await page.getByTestId('settings-tab-security').click();
-    await expect(page.getByTestId('usb-debug-panel')).toBeVisible();
+    await expect(page.getByLabel('U 盘卷标')).toBeVisible();
     await page.getByTestId('settings-tab-time').click();
     await expect(page.getByTestId('simulation-datetime')).toBeVisible();
     await page.getByTestId('settings-tab-lock').click();
     await expect(page.locator('.lock-background-note')).toContainText('红楼');
+  } finally {
+    await app.close();
+  }
+});
+
+test('课程表可增删节次与周六周日课程，修改后重启仍保持', async ({}, testInfo) => {
+  const { app, page, dataDir } = await launchApp(testInfo);
+  try {
+    await unlock(page);
+    await page.getByTestId('settings-tab-courses').click();
+    await expect(page.locator('.week-editor-row')).toHaveCount(12);
+    await page.getByTestId('period-add').click();
+    await expect(page.locator('.week-editor-row')).toHaveCount(13);
+    await page.getByTestId('period-note-5').fill('含眼保健操');
+    await page.getByTestId('period-remove-13').click();
+    await expect(page.locator('.week-editor-row')).toHaveCount(12);
+    await page.getByTestId('weekend-0-add').click();
+    await page.getByTestId('weekend-0-course-0').fill('数学');
+    await page.getByTestId('weekend-0-start-0').fill('09:00');
+    await page.getByTestId('weekend-0-end-0').fill('09:40');
+    await page.getByTestId('settings-save').click();
+    await expect(page.locator('.save-message')).toHaveText('所有修改已保存');
+    await page.getByRole('button', { name: '关闭设置' }).click();
+    await app.close();
+    const restarted = await launchApp(testInfo, { dataDir });
+    await unlock(restarted.page);
+    await restarted.page.getByTestId('settings-tab-courses').click();
+    await expect(restarted.page.getByTestId('period-note-5')).toHaveValue('含眼保健操');
+    await expect(restarted.page.getByTestId('weekend-0-course-0')).toHaveValue('数学');
+    await expect(restarted.page.locator('.week-editor-row')).toHaveCount(12);
   } finally {
     await app.close();
   }

@@ -325,7 +325,7 @@ button { border: 0; background: none; }
 /* 周课表：整体缩到原设计的 0.7 倍 */
 .week-card .schedule-content { padding: 12px; }
 .week-table-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 11px; }
-.week-table { width: 100%; min-width: 588px; border-collapse: collapse; table-layout: fixed; }
+.week-table { width: 100%; min-width: 672px; border-collapse: collapse; table-layout: fixed; }
 .week-table th, .week-table td { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .week-table tr:last-child th, .week-table tr:last-child td { border-bottom: 0; }
 .week-table th:last-child, .week-table td:last-child { border-right: 0; }
@@ -766,7 +766,7 @@ button { border: 0; background: none; }
 
 /* 周课表直接编辑 */
 .week-editor { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--panel-solid); }
-.week-editor-head, .week-editor-row { display: grid; grid-template-columns: 96px 132px repeat(5, minmax(0, 1fr)); gap: 6px; padding: 5px 8px; align-items: center; }
+.week-editor-head, .week-editor-row { display: grid; grid-template-columns: 82px 120px 112px repeat(7, minmax(0, 1fr)) 26px; gap: 5px; padding: 5px 8px; align-items: center; }
 .week-editor-head { background: var(--panel-soft); font-size: .68rem; color: var(--muted); text-align: center; }
 .week-editor-row { border-top: 1px solid var(--border); }
 .week-editor-period { display: flex; flex-direction: column; }
@@ -775,8 +775,9 @@ button { border: 0; background: none; }
 .week-editor-time { display: flex; gap: 4px; }
 .week-editor-time input { width: 100%; min-width: 0; padding: 5px 4px; font-size: .68rem; }
 .week-editor-cell { width: 100%; min-width: 0; padding: 6px 5px; font-size: .7rem; text-align: center; }
+.week-editor-note { width: 100%; min-width: 0; padding: 6px 5px; font-size: .66rem; }
 .saturday-editor { display: flex; flex-direction: column; gap: 6px; }
-.saturday-row { display: grid; grid-template-columns: 78px 1fr 106px 106px; gap: 6px; align-items: center; }
+.saturday-row { display: grid; grid-template-columns: 66px 1fr 100px 100px 112px 26px; gap: 5px; align-items: center; }
 .saturday-row span { font-size: .7rem; color: var(--muted); }
 .saturday-row input { width: 100%; min-width: 0; padding: 6px 8px; font-size: .72rem; }
 

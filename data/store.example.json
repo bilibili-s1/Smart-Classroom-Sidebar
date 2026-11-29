@@ -36,7 +36,7 @@
         "serialNumber": "EXAMPLE-SERIAL"
       }
     ],
-    "lockBackground": "assets/campus-honglou.png",
+    "lockBackground": "assets/campus-honglou.webp",
     "studentGenders": { "1": "", "2": "", "3": "" },
     "preparationBellMinutes": 2,
     "periodTimes": {

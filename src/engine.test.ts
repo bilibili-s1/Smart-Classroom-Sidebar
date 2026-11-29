@@ -13,6 +13,7 @@ import {
   getDismissal,
   getDutyInfo,
   getEffectivePeriods,
+  getEffectiveTimetable,
   getReminder,
   getWeekParity,
   pruneExpiredOverrides,
@@ -241,8 +242,39 @@ describe('晚自习、课堂状态与特殊日期', () => {
     const now = new Date('2026-09-07T08:00:00');
     const holiday = getCoursesForDate('2026-09-07', timetable, courses, parity, noOverrides, now, [{ id: 'h', date: '2026-09-07', name: '国庆', type: 'holiday' }]);
     expect(holiday).toHaveLength(0);
-    const makeup = getCoursesForDate('2026-09-07', timetable, courses, parity, noOverrides, now, [{ id: 'm', date: '2026-09-07', name: '调休', type: 'makeup', sourceDay: 1 }]);
-    expect(makeup[0].course).toBe('英语');
+    const makeup = getCoursesForDate('2026-09-07', timetable, courses, parity, noOverrides, now, [{ id: 'm', date: '2026-09-07', name: '调休', type: 'makeup', sourceDay: 3 }]);
+    expect(makeup[1].course).toBe('数学');
+  });
+
+  it('周日调休按指定星期上课，默认周日仍无课', () => {
+    const now = new Date('2026-09-13T08:00:00');
+    expect(getCoursesForDate('2026-09-13', timetable, courses, parity, noOverrides, now)).toHaveLength(0);
+    const makeup = getCoursesForDate('2026-09-13', timetable, courses, parity, noOverrides, now,
+      [{ id: 'm', date: '2026-09-13', name: '调休', type: 'makeup', sourceDay: 3 }]);
+    expect(makeup).toHaveLength(12);
+    expect(makeup[1].course).toBe('数学');
+  });
+
+  it('周日课表与节次备注生效，节次增删后按新的节次渲染', () => {
+    const sundayCourses: CourseData = { ...courses, sunday: [
+      { period: 1, course: '数学', start: '09:00', end: '09:40', note: '周末补课' },
+    ] };
+    const sunday = getCoursesForDate('2026-09-13', timetable, sundayCourses, parity, noOverrides,
+      new Date('2026-09-13T09:00:00'), [{ id: 'm', date: '2026-09-13', name: '周日课', type: 'makeup', sourceDay: 0 }]);
+    expect(sunday).toHaveLength(1);
+    expect(sunday[0]).toMatchObject({ course: '数学', note: '周末补课', periodName: '周日第1节' });
+
+    const settings = { ...defaults.settings, periods: [
+      { period: 1, name: '第一节课', start: '08:00', end: '08:40', preparationBell: null, note: '' },
+      { period: 2, name: '第二节课', start: '08:50', end: '09:30', preparationBell: '08:48', note: '含眼保健操' },
+    ] } as AppSettings;
+    const effective = getEffectivePeriods(timetable, settings);
+    expect(effective).toHaveLength(2);
+    expect(effective[1].note).toBe('含眼保健操');
+    const lessons = getCoursesForDate('2026-09-07', getEffectiveTimetable(timetable, settings), courses, parity, noOverrides,
+      new Date('2026-09-07T08:00:00'));
+    expect(lessons).toHaveLength(2);
+    expect(lessons[1].note).toBe('含眼保健操');
   });
 });
 

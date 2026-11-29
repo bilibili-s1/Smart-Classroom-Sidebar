@@ -6,6 +6,8 @@ const {
   createPassword,
   verifyPassword,
   validateUsbKey,
+  validateUsbKeyDevice,
+  isRemovableDrive,
   validateClassroomSettings,
   normalizeDriveLetter,
   findMatchingUsb,
@@ -20,6 +22,8 @@ const {
   normalizeCountdowns,
   normalizeReminders,
   normalizeSaturdayCourses,
+  normalizeWeekendCourses,
+  normalizePeriods,
 } = require('./core.cjs');
 const {
   validateStudents,
@@ -265,7 +269,7 @@ function parseUsbSnapshot(stdout) {
       serialNumber: String(row.serialNumber || '').trim(),
       fileSystem: String(row.fileSystem || ''),
       driveType: String(row.driveType || ''),
-      registerable: row.registerable !== false,
+      registerable: row.registerable !== false && isRemovableDrive({ driveType: row.driveType, registerable: row.registerable }),
       reason: String(row.reason || ''),
     })).filter((row) => row.driveLetter);
   } catch {
@@ -282,8 +286,10 @@ function readFakeUsbDrives() {
       serialNumber: String(drive.serialNumber || drive.serial || ''),
       fileSystem: String(drive.fileSystem || ''),
       driveType: String(drive.driveType || 'REMOVABLE'),
-      registerable: normalizeDriveLetter(drive.driveLetter) !== 'C:' && normalizeDriveLetter(drive.driveLetter) !== 'D:',
-      reason: '',
+      registerable: normalizeDriveLetter(drive.driveLetter) !== 'C:'
+        && isRemovableDrive({ driveType: drive.driveType, registerable: drive.registerable }),
+      reason: normalizeDriveLetter(drive.driveLetter) === 'C:' ? 'SYSTEM_DRIVE'
+        : (isRemovableDrive({ driveType: drive.driveType, registerable: drive.registerable }) ? '' : 'FIXED_DISK'),
     })).filter((drive) => drive.driveLetter);
   } catch {
     return [];
@@ -823,7 +829,7 @@ function registerIpc() {
         if (error) return { ok: false, error };
       }
       for (const key of settings.usbKeys || []) {
-        const error = validateUsbKey(key);
+        const error = validateUsbKey(key) || validateUsbKeyDevice(key, usbDrives);
         if (error) return { ok: false, error };
       }
       const nextSettings = deepMerge(store.settings, settings);
@@ -848,6 +854,8 @@ function registerIpc() {
       nextSettings.countdowns = normalizeCountdowns(settings.countdowns, nextSettings.countdowns);
       nextSettings.reminders = normalizeReminders(settings.reminders, nextSettings.reminders);
       nextSettings.saturdayCourses = normalizeSaturdayCourses(settings.saturdayCourses, nextSettings.saturdayCourses);
+      nextSettings.sundayCourses = normalizeWeekendCourses(settings.sundayCourses, nextSettings.sundayCourses);
+      nextSettings.periods = normalizePeriods(settings.periods, nextSettings.periods);
       nextSettings.lockOptions = {
         ...defaults.settings.lockOptions,
         ...(settings.lockOptions || {}),

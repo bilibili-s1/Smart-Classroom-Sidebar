@@ -1,6 +1,6 @@
 {
   "name": "classroom-sidebar",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "无锡市第一中学离线课堂辅助侧边栏",
   "main": "electron/main.cjs",
@@ -40,6 +40,7 @@
     "productName": "无锡一中课堂侧边栏",
     "executableName": "ClassroomSidebar",
     "asar": true,
+    "electronLanguages": ["zh-CN", "en-US"],
     "directories": {
       "output": "release"
     },
@@ -52,6 +53,7 @@
       "electron/lock-keyboard-hook.ps1",
       "electron/usb-watch.ps1",
       "data/**/*",
+      "!data/store.example.json",
       "assets/**/*",
       "package.json"
     ],

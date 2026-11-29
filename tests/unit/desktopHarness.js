@@ -46,7 +46,8 @@ export async function desktop(onTestFinished, options = {}) {
   const data = path.join(directory, 'saved');
   fs.mkdirSync(data, { recursive: true });
   vi.useFakeTimers();
-  const app = emitter(['setPath', 'quit']);
+  const app = emitter(['setPath', 'quit', 'disableHardwareAcceleration']);
+  const powerMonitor = new EventEmitter();
   onTestFinished(() => {
     try { app.emit('before-quit'); } finally {
       vi.clearAllTimers();
@@ -76,8 +77,18 @@ export async function desktop(onTestFinished, options = {}) {
         'setBounds', 'setKiosk']) this[name] = vi.fn();
       this.webContents = emitter(['send', 'setWindowOpenHandler']);
       this.webContents.getURL = () => 'app://current';
+      this.webContents.getZoomFactor = () => 2;
       this.isKiosk = () => false;
+      this.isFocusable = () => this.setFocusable.mock.lastCall?.[0] ?? true;
+      this.isFocused = () => false;
+      this.isVisible = () => Boolean(this.visible);
+      this.isEnabled = () => true;
+      this.hide.mockImplementation(() => { this.visible = false; this.emit('hide'); });
+      this.show.mockImplementation(() => { this.visible = true; this.emit('show'); });
+      this.showInactive = vi.fn();
+      this.showInactive.mockImplementation(() => { this.visible = true; });
       this.getBounds = () => this.options;
+      this.getContentBounds = () => this.options;
     }
     isDestroyed() { return Boolean(this.destroyed); }
     destroy() { this.destroyed = true; this.emit('closed'); }
@@ -94,8 +105,9 @@ export async function desktop(onTestFinished, options = {}) {
   }
   const dialog = { showOpenDialog: vi.fn(), showSaveDialog: vi.fn() };
   const electron = {
-    app, BrowserWindow, Tray, dialog,
-    screen: { getPrimaryDisplay: () => display, getDisplayMatching: () => display },
+    app, BrowserWindow, Tray, dialog, powerMonitor,
+    screen: { getPrimaryDisplay: () => display, getDisplayMatching: () => display,
+      getCursorScreenPoint: () => ({ x: 100, y: 120 }) },
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
     nativeImage: { createFromPath: () => ({ resize: () => ({}) }) },
     Menu: { buildFromTemplate: (items) => items },
@@ -119,14 +131,16 @@ export async function desktop(onTestFinished, options = {}) {
     CLASSROOM_SIDEBAR_TEST: options.production ? '0' : '1',
     CLASSROOM_SIDEBAR_FAKE_USB_FILE: usbFile,
     CLASSROOM_SIDEBAR_AUTH_TIMEOUT_MS: '1000',
+    CLASSROOM_SIDEBAR_TEST_NATIVE_MOUSE: options.nativeMouse ? '1' : '0',
     VITE_DEV_SERVER_URL: options.devUrl,
   };
+  options.configure?.({ electron, commands });
   loadEntry('main.cjs', {
     electron, 'node:path': path, 'node:fs': scopedFs(directory), 'node:child_process': commands,
     './core.cjs': requireCore('./core.cjs'), './lottery-core.cjs': requireCore('./lottery-core.cjs'),
   }, { __dirname: path.join(directory, 'electron'), process: { env, platform: options.platform || 'win32' } });
   await ready();
   const call = (channel, ...args) => handlers.get(channel)({}, ...args);
-  return { app, data, windows, trays, children, display, dialog, commands, shortcuts, call, read, write,
+  return { app, powerMonitor, data, windows, trays, children, display, dialog, commands, shortcuts, call, read, write,
     state: () => call('app:bootstrap'), login: () => call('auth:verify', '123456') };
 }

@@ -122,3 +122,43 @@ test('saved local profile is normalized without following stale removable paths'
     pool: [4], drawn: [4], history: [{ groups: [1] }, { students: [{ id: 4, name: 'Four' }] }] });
   expect(d.read('lottery-default.json')).toEqual(d.state().lottery);
 });
+
+test('unreadable USB snapshots do not authorize settings and enumeration recovers on the next valid snapshot', async ({ onTestFinished }) => {
+  const d = await desktop(onTestFinished);
+  fs.writeFileSync(path.join(d.data, 'drives.json'), '{broken');
+  expect(await d.call('usb:refresh')).toEqual([]);
+  expect(d.state().auth.unlocked).toBe(false);
+  d.write('drives.json', [drive]);
+  expect(await d.call('usb:refresh')).toMatchObject([{ driveLetter: 'G:' }]);
+});
+
+test('Windows fallback handles malformed output and subsequent refresh still succeeds', async ({ onTestFinished }) => {
+  const d = await desktop(onTestFinished, { production: true });
+  d.children[0].emit('exit');
+  d.commands.execFile.mockImplementationOnce((_exe, _args, _opts, cb) => cb(Error('Primary unavailable')))
+    .mockImplementationOnce((_exe, _args, _opts, cb) => cb(null, '{broken'));
+  expect(await d.call('usb:refresh')).toEqual([]);
+  d.commands.execFile.mockImplementationOnce((_exe, _args, _opts, cb) => cb(null,
+    JSON.stringify({ driveLetter: 'E:', volumeLabel: 'RECOVERED' })));
+  expect(await d.call('usb:refresh')).toMatchObject([{ driveLetter: 'E:', volumeLabel: 'RECOVERED' }]);
+});
+
+test('a disconnected USB profile is reconciled to changed student IDs on reinsertion without losing history', async ({ onTestFinished }) => {
+  const d = await desktop(onTestFinished);
+  d.login();
+  d.call('settings:update', { usbKeys: [key] });
+  d.write('drives.json', [drive]);
+  await d.call('usb:refresh');
+  d.call('lottery:update-pool', [5]);
+  const history = d.call('lottery:draw', 'students', 1).profile.history;
+  d.write('drives.json', []);
+  await d.call('usb:refresh');
+  d.login();
+  d.call('settings:update', { usbKeys: [key], students: [{ id: 101, name: 'New', gender: 'female' }] });
+  d.write('drives.json', [drive]);
+  await d.call('usb:refresh');
+  expect(d.call('lottery:get-profile')).toMatchObject({ storage: 'usb', pool: [101], drawn: [], history });
+  expect(d.call('lottery:draw', 'students', 1, 'female').profile.history[0].students[0]).toEqual({
+    id: 101, name: 'New', gender: 'female',
+  });
+});

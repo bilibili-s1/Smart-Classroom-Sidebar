@@ -1,14 +1,21 @@
 // @vitest-environment jsdom
 import { act } from 'react';
-import { expect, it } from 'vitest';
-import { bridge, byId, click, el, fixture, tick } from './uiHarness';
+import { expect, it, vi } from 'vitest';
+import { bridge, byId, click, el, fixture, render, renderEntry, tick } from './uiHarness';
+import { LockScreen } from '../../src/components/LockScreen';
+
+vi.mock('react-dom/client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react-dom/client')>();
+  const createRoot = vi.fn(actual.createRoot);
+  return { ...actual, createRoot, default: { ...actual, createRoot } };
+});
 
 it('boots the main renderer and disables drawing when the student roster is invalid', async () => {
   const data = fixture();
   data.studentError = 'Duplicate number';
   data.store.layout.lotteryBall.expanded = true;
   const { api } = bridge(data);
-  await act(async () => { await import('../../src/main'); });
+  await renderEntry(() => import('../../src/main'));
   expect(byId('sidebar')).toBeTruthy();
   expect(el('.student-error').textContent).toContain(data.studentError);
   expect((byId('lottery-draw') as HTMLButtonElement).disabled).toBe(true);
@@ -21,7 +28,7 @@ it('boots the main renderer and disables drawing when the student roster is inva
 it('boots the notice renderer with URL content, countdown, and early dismissal', async () => {
   const { api } = bridge();
   history.replaceState(null, '', '?title=Notice&text=Gather+books&tone=warn&seconds=2');
-  await act(async () => { await import('../../src/notice-main'); });
+  await renderEntry(() => import('../../src/notice-main'));
   expect(el('.notice-popup.is-warn h1').textContent).toBe('Notice');
   expect(el('.notice-text').textContent).toBe('Gather books');
   await tick(1000);
@@ -40,7 +47,7 @@ it('boots the lock renderer, updates status, and submits masked keypad and keybo
   const data = fixture();
   const { api, lock } = bridge(data);
   api.unlockComputerWithPassword.mockResolvedValueOnce({ ok: false, error: 'Rejected' });
-  await act(async () => { await import('../../src/lock-main'); });
+  await renderEntry(() => import('../../src/lock-main'));
   expect(el('.lock-course-heading').textContent).toContain('08:50');
   lock.emit({ ...data.lock, hookActive: true, hookMessage: 'Ready' });
   expect(el('.hook-status.active').textContent).toBe('Ready');
@@ -62,4 +69,21 @@ it('boots the lock renderer, updates status, and submits masked keypad and keybo
     await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key })); });
   }
   expect(api.unlockComputerWithPassword).toHaveBeenLastCalledWith('y');
+});
+
+it('keeps emergency unlock available when lock data cannot load, without accepting modified typing', async () => {
+  const { api } = bridge();
+  api.getBootstrap.mockRejectedValue(new Error('Unavailable lock data'));
+  await render(<LockScreen />);
+  expect(byId('lock-error').textContent).toBe('Unavailable lock data');
+  const emergency = new KeyboardEvent('keydown', { code: 'KeyB', ctrlKey: true,
+    shiftKey: true, altKey: true, cancelable: true });
+  await act(async () => { window.dispatchEvent(emergency); });
+  expect(emergency.defaultPrevented).toBe(true);
+  expect(api.forceUnlockComputer).toHaveBeenCalledOnce();
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', ctrlKey: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  });
+  expect(api.unlockComputerWithPassword).not.toHaveBeenCalled();
 });

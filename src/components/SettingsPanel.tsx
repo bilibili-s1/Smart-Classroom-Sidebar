@@ -1,10 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import packageInfo from '../../package.json';
 import {
   BellRing,
   BookOpen,
   CalendarClock,
   Clock3,
   Database,
+  Info,
   KeyRound,
   LayoutDashboard,
   LockKeyhole,
@@ -14,12 +16,13 @@ import {
   Settings2,
   ShieldCheck,
   Timer,
+  School,
   Trash2,
   Usb,
   UsersRound,
   X,
 } from 'lucide-react';
-import { dateKey, getDefaultExpiry, splitList } from '../engine';
+import { dateKey, getDefaultExpiry, splitList, GRADE_LABELS, getClassDisplayName, getExamTarget, isSchoolGrade, isValidExamTarget, pad } from '../engine';
 import { parseSubjectText, subjectText, uniqueCourseNames } from '../data';
 import type {
   Announcement,
@@ -29,6 +32,7 @@ import type {
   CourseDetail,
   CountdownItem,
   DayOverride,
+  Gender,
   ReminderItem,
   SidebarPosition,
   Student,
@@ -38,7 +42,7 @@ import type {
   UsbKey,
 } from '../types';
 
-type Tab = 'courses' | 'notices' | 'overrides' | 'roster' | 'appearance' | 'countdown' | 'time' | 'security' | 'lock';
+type Tab = 'school' | 'courses' | 'notices' | 'overrides' | 'roster' | 'appearance' | 'countdown' | 'time' | 'security' | 'lock' | 'about';
 
 interface Props {
   store: AppStore;
@@ -56,6 +60,7 @@ interface Props {
 }
 
 const tabs: Array<{ id: Tab; label: string; icon: typeof Settings2 }> = [
+  { id: 'school', label: '学校设置', icon: School },
   { id: 'courses', label: '课程表编辑', icon: BookOpen },
   { id: 'notices', label: '公告设置', icon: BellRing },
   { id: 'overrides', label: '调课设置', icon: CalendarClock },
@@ -65,6 +70,7 @@ const tabs: Array<{ id: Tab; label: string; icon: typeof Settings2 }> = [
   { id: 'time', label: '时间设置', icon: Clock3 },
   { id: 'security', label: '密码设置', icon: ShieldCheck },
   { id: 'lock', label: '锁屏与系统', icon: LockKeyhole },
+  { id: 'about', label: '关于', icon: Info },
 ];
 
 const WEEKDAYS = [
@@ -87,12 +93,21 @@ export function SettingsPanel(props: Props) {
   const [message, setMessage] = useState('');
 
   async function saveAll() {
+    const normalized = { ...settings, schoolName: settings.schoolName.trim(),
+      schoolShortName: settings.schoolShortName.trim(), classNumber: settings.classNumber.trim() };
+    if (!normalized.schoolName || !normalized.schoolShortName || !normalized.classNumber) {
+      setMessage('保存失败：请填写学校全称、侧边栏简称和班级');
+      return;
+    }
     setSaving(true);
     setMessage('');
-    const ok = await props.onSaved(settings, overrides, announcements, position);
+    const ok = await props.onSaved(normalized, overrides, announcements, position);
     setMessage(ok ? '所有修改已保存' : '保存失败，请检查输入后重试');
     setSaving(false);
-    if (ok) setTimeout(() => setMessage(''), 2200);
+    if (ok) {
+      setSettings(normalized);
+      setTimeout(() => setMessage(''), 2200);
+    }
   }
 
   return (
@@ -107,6 +122,7 @@ export function SettingsPanel(props: Props) {
             {tabs.map(({ id, label, icon: Icon }) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => { setTab(id); setMessage(''); }} data-testid={`settings-tab-${id}`}><Icon size={20} /><span>{label}</span></button>)}
           </nav>
           <div className="settings-content">
+            {tab === 'school' && <SchoolSettings settings={settings} setSettings={setSettings} />}
             {tab === 'courses' && <CourseEditorTab settings={settings} setSettings={setSettings} courses={courses} timetable={timetable} />}
             {tab === 'notices' && <NoticeSettings announcements={announcements} setAnnouncements={setAnnouncements} now={now} />}
             {tab === 'overrides' && <OverrideSettings settings={settings} setSettings={setSettings} overrides={overrides} setOverrides={setOverrides} timetable={timetable} courses={courses} now={now} />}
@@ -116,10 +132,44 @@ export function SettingsPanel(props: Props) {
             {tab === 'time' && <TimeSettings settings={settings} setSettings={setSettings} timetable={timetable} now={now} />}
             {tab === 'security' && <SecuritySettings settings={settings} setSettings={setSettings} usbDrives={usbDrives} />}
             {tab === 'lock' && <LockSettings settings={settings} setSettings={setSettings} dataPath={props.dataPath} onResetLayout={props.onResetLayout} onRestored={props.onRestored} />}
+            {tab === 'about' && <AboutSettings />}
           </div>
         </div>
         <footer className="settings-footer"><span className={message.includes('失败') ? 'form-error' : 'save-message'}>{message}</span><button className="button primary save-all" onClick={saveAll} disabled={saving} data-testid="settings-save"><Save size={20} />{saving ? '正在保存…' : '保存全部修改'}</button></footer>
       </section>
+    </div>
+  );
+}
+
+function SchoolSettings({ settings, setSettings }: { settings: AppSettings; setSettings: (value: AppSettings) => void }) {
+  return (
+    <SettingsSection title="学校设置" description="侧边栏显示学校简称，锁屏显示学校全称，保存后与界面同步。">
+      <div className="form-grid three">
+        <Field label="学校全称"><input value={settings.schoolName} onChange={e => setSettings({ ...settings, schoolName: e.target.value })} /></Field>
+        <Field label="侧边栏简称"><input value={settings.schoolShortName} onChange={e => setSettings({ ...settings, schoolShortName: e.target.value })} /></Field>
+        <Field label="校徽占位文字"><input value={settings.badgeText} maxLength={4} onChange={e => setSettings({ ...settings, badgeText: e.target.value })} /></Field>
+      </div>
+      <ClassSettings settings={settings} setSettings={setSettings} />
+    </SettingsSection>
+  );
+}
+
+function ClassSettings({ settings, setSettings }: { settings: AppSettings; setSettings: (value: AppSettings) => void }) {
+  return (
+    <div className="subsection">
+      <h3>班级设置</h3>
+      <p className="muted-text">选择年级并填写班级编号或名称（不含“班”字），保存后同步侧边栏和课程表。</p>
+      <div className="form-grid two">
+        <Field label="年级"><select value={settings.grade} onChange={e => {
+          const grade = Number(e.target.value);
+          if (isSchoolGrade(grade)) setSettings({ ...settings, grade });
+        }} data-testid="class-grade">
+          {GRADE_LABELS.map((label, index) => <option key={label} value={index + 1}>{label}</option>)}
+        </select></Field>
+        <Field label="班级"><input value={settings.classNumber} placeholder="如 1、实验" onChange={e => setSettings({ ...settings, classNumber: e.target.value })} data-testid="class-number" /></Field>
+      </div>
+      <p data-testid="class-preview">界面显示：{getClassDisplayName(settings)}</p>
+      <p className="muted-text">考试月日、时间和是否显示请在“定时设置”中配置。小学、初中支持中考和高考，高中仅显示高考；年份依年级和系统时间自动计算。</p>
     </div>
   );
 }
@@ -300,29 +350,57 @@ function OverrideSettings({ settings, setSettings, overrides, setOverrides, time
 
 /* ---------------- 4. 名单设置 ---------------- */
 
-function RosterSettings({ settings, setSettings, students, now }: { settings: AppSettings; setSettings: (value: AppSettings) => void; students: Student[]; now: Date }) {
+function RosterSettings({ settings, setSettings, students: inheritedStudents, now }: { settings: AppSettings; setSettings: (value: AppSettings) => void; students: Student[]; now: Date }) {
   const genders = settings.studentGenders || {};
+  const students = settings.students ?? inheritedStudents.map(student => ({
+    ...student, gender: genders[String(student.id)] ?? student.gender,
+  }));
   const duty = settings.duty;
-  const maleCount = students.filter((student) => genders[String(student.id)] === 'male').length;
-  const femaleCount = students.filter((student) => genders[String(student.id)] === 'female').length;
+  const maleCount = students.filter((student) => student.gender === 'male').length;
+  const femaleCount = students.filter((student) => student.gender === 'female').length;
   const [manualDate, setManualDate] = useState(dateKey(now));
   const [manualNames, setManualNames] = useState('');
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [studentForm, setStudentForm] = useState<{ id: string; name: string; gender: Gender }>({ id: '', name: '', gender: '' });
+  const [studentError, setStudentError] = useState('');
   const patchDuty = (value: Partial<typeof duty>) => setSettings({ ...settings, duty: { ...duty, ...value } });
 
-  function setGender(id: number, gender: '' | 'male' | 'female') {
-    setSettings({ ...settings, studentGenders: { ...genders, [String(id)]: gender } });
+  function setRoster(next: Student[]) {
+    setSettings({ ...settings, students: next.sort((a, b) => a.id - b.id),
+      studentGenders: Object.fromEntries(next.map(student => [String(student.id), student.gender])) });
+  }
+
+  function resetStudentForm() {
+    setEditingIndex(null);
+    setStudentForm({ id: '', name: '', gender: '' });
+    setStudentError('');
+  }
+
+  function saveStudent() {
+    const id = Number(studentForm.id);
+    const name = studentForm.name.trim();
+    if (!Number.isSafeInteger(id) || id <= 0) { setStudentError('学号必须为正整数'); return; }
+    if (!name) { setStudentError('请填写学生姓名'); return; }
+    if (students.some((student, index) => student.id === id && index !== editingIndex)) {
+      setStudentError(`学号 ${id} 已存在，请使用唯一学号`);
+      return;
+    }
+    const student: Student = { id, name, gender: studentForm.gender };
+    setRoster(editingIndex === null ? [...students, student]
+      : students.map((item, index) => index === editingIndex ? student : item));
+    resetStudentForm();
   }
 
   return (
-    <SettingsSection title="名单设置" description="名单顺序固定为 40 人，程序只允许补充性别，不允许修改学号和顺序。值日班长按自然日递增并自动读取姓名。">
+    <SettingsSection title="名单设置" description="可添加、删除和修改学生，学号为唯一正整数，可不连续，允许同名。修改后请点击底部“保存全部修改”。">
       <div className="subsection">
-        <div className="subsection-title"><div><h3>值日班长</h3><p>按起始日期和起始学号逐日递增，学号 1-40 循环，姓名自动从名单读取。</p></div></div>
-        <div className="form-grid two"><Field label="起始日期"><input type="date" value={duty.monitorStartDate} onChange={(e) => patchDuty({ monitorStartDate: e.target.value })} /></Field><Field label="起始学号（1 - 40）"><input type="number" min={1} max={40} value={duty.monitorStartNumber} onChange={(e) => patchDuty({ monitorStartNumber: Number(e.target.value) })} /></Field></div>
+        <div className="subsection-title"><div><h3>值日班长</h3><p>按现有学号从小到大轮换，跳过周日；起始学号不存在时从下一个现有学号开始，超出末尾则从首位开始。</p></div></div>
+        <div className="form-grid two"><Field label="起始日期"><input type="date" value={duty.monitorStartDate} onChange={(e) => patchDuty({ monitorStartDate: e.target.value })} /></Field><Field label="起始学号"><input type="number" min={1} value={duty.monitorStartNumber} onChange={(e) => patchDuty({ monitorStartNumber: Number(e.target.value) })} /></Field></div>
       </div>
       <div className="subsection">
-        <div className="subsection-title"><div><h3>值日生</h3><p>可按名单轮换（留空则按 40 人名单自动轮换），也可手动指定某一天。</p></div></div>
+        <div className="subsection-title"><div><h3>值日生</h3><p>可按名单轮换（留空则按现有学生名单自动轮换），也可手动指定某一天。</p></div></div>
         <div className="form-grid two"><Field label="轮换起始日期"><input type="date" value={duty.rotationStartDate} onChange={(e) => patchDuty({ rotationStartDate: e.target.value })} /></Field><Field label="每日值日人数"><input type="number" min={1} max={10} value={duty.dailyCount} onChange={(e) => patchDuty({ dailyCount: Number(e.target.value) })} /></Field></div>
-        <Field label="自定义轮换名单（留空则按 40 人名单轮换，换行、逗号或顿号分隔）"><textarea rows={4} value={duty.rotationList} onChange={(e) => patchDuty({ rotationList: e.target.value })} /></Field>
+        <Field label="自定义轮换名单（留空则按现有学生名单轮换，换行、逗号或顿号分隔）"><textarea rows={4} value={duty.rotationList} onChange={(e) => patchDuty({ rotationList: e.target.value })} /></Field>
         <div className="form-grid two"><Field label="手动指定日期"><input type="date" value={manualDate} onChange={(e) => setManualDate(e.target.value)} /></Field><Field label="姓名列表"><input value={manualNames} onChange={(e) => setManualNames(e.target.value)} placeholder="张同学、李同学" /></Field></div>
         <button className="button secondary" onClick={() => { patchDuty({ manualAssignments: { ...duty.manualAssignments, [manualDate]: splitList(manualNames) } }); setManualNames(''); }}><Plus size={18} />添加 / 替换手动安排</button>
       </div>
@@ -334,22 +412,39 @@ function RosterSettings({ settings, setSettings, students, now }: { settings: Ap
           <span>已设为女生 <strong>{femaleCount}</strong> 人</span>
           <span>未设置 <strong>{students.length - maleCount - femaleCount}</strong> 人</span>
         </div>
-        <p className="muted-text">尚未提供性别数据，因此全部初始为空。请仅根据班级实际信息填写，不要根据姓名猜测。</p>
+        <p className="muted-text">性别请根据班级实际信息填写，不要根据姓名猜测。人数或学号变化保存后，人选池重建为全部现有学生、已抽记录重置，历史结果保留。</p>
+        <div className="student-editor">
+          <h3>{editingIndex === null ? '添加学生' : '编辑学生'}</h3>
+          <div className="form-grid three">
+            <Field label="学号"><input type="number" min={1} step={1} value={studentForm.id} onChange={e => setStudentForm({ ...studentForm, id: e.target.value })} data-testid="student-id-input" /></Field>
+            <Field label="姓名"><input value={studentForm.name} onChange={e => setStudentForm({ ...studentForm, name: e.target.value })} data-testid="student-name-input" /></Field>
+            <Field label="性别"><select value={studentForm.gender} onChange={e => setStudentForm({ ...studentForm, gender: e.target.value as Gender })} data-testid="student-gender-input"><option value="">未设置</option><option value="male">男生</option><option value="female">女生</option></select></Field>
+          </div>
+          {studentError && <p className="form-error" data-testid="student-form-error">{studentError}</p>}
+          <div className="row-actions"><button className="button primary" onClick={saveStudent} data-testid="student-save">{editingIndex === null ? '添加学生' : '应用学生修改'}</button>{editingIndex !== null && <button className="button secondary" onClick={resetStudentForm}>取消编辑</button>}</div>
+        </div>
         <div className="gender-student-grid">
-          {students.map((student) => (
-            <label key={student.id} className="gender-student-row">
+          {students.map((student, index) => (
+            <div key={student.id} className="gender-student-row" data-testid={`student-row-${student.id}`}>
               <span className="gender-id">{String(student.id).padStart(2, '0')}</span>
               <strong>{student.name}</strong>
-              <select value={genders[String(student.id)] || ''} onChange={(event) => setGender(student.id, event.target.value as '' | 'male' | 'female')} aria-label={`${student.name}的性别`}>
+              <select value={student.gender} onChange={(event) => setRoster(students.map(item => item.id === student.id ? { ...item, gender: event.target.value as Gender } : item))} aria-label={`${student.name}的性别`}>
                 <option value="">未设置</option>
                 <option value="male">男生</option>
                 <option value="female">女生</option>
               </select>
-            </label>
+              <button className="icon-button small" onClick={() => { setEditingIndex(index); setStudentForm({ id: String(student.id), name: student.name, gender: student.gender }); setStudentError(''); }} aria-label={`编辑学号${student.id}`} data-testid={`student-edit-${student.id}`}><Settings2 size={17} /></button>
+              <button className="icon-button small danger" onClick={() => {
+                if (!confirm(`确定删除学号 ${student.id} 的学生“${student.name}”吗？保存全部修改后生效。`)) return;
+                setRoster(students.filter(item => item.id !== student.id));
+                resetStudentForm();
+              }} aria-label={`删除学号${student.id}`} data-testid={`student-delete-${student.id}`}><Trash2 size={17} /></button>
+            </div>
           ))}
         </div>
+        {!students.length && <p className="muted-text" data-testid="empty-student-roster">暂无学生，请添加学生后保存。</p>}
         <div className="subsection"><h3>学习小组</h3><p className="muted-text">当前从 8 个组号中随机抽取 1 组或多组。固定成员名单尚未确认，因此不分配学生到小组，也不臆造组员。</p></div>
-        <button className="button secondary" onClick={() => confirm('确定清除全部学生性别设置吗？') && setSettings({ ...settings, studentGenders: {} })}>清除全部性别设置</button>
+        <button className="button secondary" onClick={() => confirm('确定清除全部学生性别设置吗？') && setRoster(students.map(student => ({ ...student, gender: '' })))}>清除全部性别设置</button>
       </div>
     </SettingsSection>
   );
@@ -367,11 +462,6 @@ function AppearanceSettings({ settings, setSettings, position, setPosition, onRe
   const patch = (value: Partial<AppSettings>) => setSettings({ ...settings, ...value });
   return (
     <SettingsSection title="外观显示" description="主题、字号、侧边栏位置与宽度、卡片透明度与状态指示器均可调整。">
-      <div className="form-grid three">
-        <Field label="学校全称"><input value={settings.schoolName} onChange={(e) => patch({ schoolName: e.target.value })} /></Field>
-        <Field label="侧边栏简称"><input value={settings.schoolShortName} onChange={(e) => patch({ schoolShortName: e.target.value })} /></Field>
-        <Field label="校徽占位文字"><input value={settings.badgeText} maxLength={4} onChange={(e) => patch({ badgeText: e.target.value })} /></Field>
-      </div>
       <Field label="界面主题"><select value={settings.theme} onChange={(e) => patch({ theme: e.target.value as 'light' | 'dark' })} data-testid="theme-select"><option value="light">浅色</option><option value="dark">深色</option></select></Field>
       <Field label="侧边栏位置">
         <div className="choice-row">{(['left', 'right', 'top'] as const).map((item) => <button key={item} className={position === item ? 'selected' : ''} onClick={() => setPosition(item)} data-testid={`position-${item}`}>{item === 'left' ? '左侧' : item === 'right' ? '右侧' : '上方'}</button>)}</div>
@@ -402,6 +492,10 @@ function CountdownSettings({ settings, setSettings }: { settings: AppSettings; s
   function update(id: string, patchValue: Partial<CountdownItem>) {
     setSettings({ ...settings, countdowns: list.map((item) => item.id === id ? { ...item, ...patchValue } : item) });
   }
+  function setExamDate(item: CountdownItem, month: number, day: number, time: string) {
+    const lastDay = new Date(2001, month, 0).getDate();
+    update(item.id, { target: `2001-${pad(month)}-${pad(Math.min(day, lastDay))}T${time}` });
+  }
   function add() {
     setSettings({ ...settings, countdowns: [...list, { id: crypto.randomUUID(), name: form.name.trim() || '倒计时', target: form.target, showCountdown: true, notify: false, popupSeconds: 10 }] });
   }
@@ -411,16 +505,36 @@ function CountdownSettings({ settings, setSettings }: { settings: AppSettings; s
   }
 
   return (
-    <SettingsSection title="定时设置" description="可添加多个倒计时（高考及其他），每个倒计时可选择显示倒计时、仅弹窗提醒或两者都要。">
+    <SettingsSection title="定时设置" description="中考、高考月日和时刻可修改，年份按年级和系统时间自动计算。两者可独立选择显示；高中不显示中考。其他倒计时仍可手工指定完整日期。">
       <div className="subsection">
         <div className="subsection-title"><div><h3>倒计时</h3><p>不显示倒计时但保留提醒：取消“显示倒计时”，保留“到期提醒”。</p></div></div>
         <div className="editor-list">
-          {list.map((item) => (
-            <article className="editor-card" key={item.id}>
-              <div className="editor-card-heading"><label className="check-label"><input type="checkbox" checked={item.showCountdown} onChange={(e) => update(item.id, { showCountdown: e.target.checked })} />显示倒计时</label><label className="check-label"><input type="checkbox" checked={item.notify} onChange={(e) => update(item.id, { notify: e.target.checked })} />到期提醒</label><button className="icon-button danger" onClick={() => confirm('确定删除这个倒计时吗？') && setSettings({ ...settings, countdowns: list.filter((entry) => entry.id !== item.id) })} aria-label="删除倒计时"><Trash2 size={19} /></button></div>
-              <div className="form-grid three"><Field label="名称"><input value={item.name} onChange={(e) => update(item.id, { name: e.target.value })} /></Field><Field label="目标时间"><input type="datetime-local" value={item.target} onChange={(e) => update(item.id, { target: e.target.value })} /></Field><Field label="提醒持续秒数"><input type="number" min={1} max={600} value={item.popupSeconds} onChange={(e) => update(item.id, { popupSeconds: Number(e.target.value) })} /></Field></div>
-            </article>
-          ))}
+          {list.map(item => {
+            const exam = item.id === 'gaokao' || item.id === 'zhongkao';
+            const applicable = item.id !== 'zhongkao' || settings.grade <= 9;
+            const month = Number(item.target.slice(5, 7));
+            const day = Number(item.target.slice(8, 10));
+            const time = item.target.slice(11, 16);
+            const target = (item.id === 'gaokao' || item.id === 'zhongkao') && applicable && isValidExamTarget(item.target)
+              ? getExamTarget(settings.grade, new Date(), item.id, item.target) : null;
+            return (
+              <article className="editor-card" key={item.id} data-testid={`countdown-${item.id}`}>
+                {exam && <h3>{item.id === 'gaokao' ? '高考倒计时' : '中考倒计时'}</h3>}
+                <div className="editor-card-heading"><label className="check-label"><input type="checkbox" checked={item.showCountdown} disabled={!applicable} onChange={e => update(item.id, { showCountdown: e.target.checked })} data-testid={`countdown-show-${item.id}`} />显示倒计时</label><label className="check-label"><input type="checkbox" checked={item.notify} disabled={!applicable} onChange={e => update(item.id, { notify: e.target.checked })} />到期提醒</label>{!exam && <button className="icon-button danger" onClick={() => confirm('确定删除这个倒计时吗？') && setSettings({ ...settings, countdowns: list.filter(entry => entry.id !== item.id) })} aria-label="删除倒计时"><Trash2 size={19} /></button>}</div>
+                {exam ? <>
+                  <div className="form-grid three">
+                    <Field label="考试月份"><select value={month} onChange={e => setExamDate(item, Number(e.target.value), day, time)} data-testid={`exam-month-${item.id}`}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}月</option>)}</select></Field>
+                    <Field label="考试日期"><select value={day} onChange={e => setExamDate(item, month, Number(e.target.value), time)} data-testid={`exam-day-${item.id}`}>{Array.from({ length: new Date(2001, month, 0).getDate() }, (_, i) => <option key={i} value={i + 1}>{i + 1}日</option>)}</select></Field>
+                    <Field label="考试时刻"><input type="time" value={time} onChange={e => setExamDate(item, month, day, e.target.value)} data-testid={`exam-time-${item.id}`} /></Field>
+                  </div>
+                  <Field label="提醒持续秒数"><input type="number" min={1} max={600} value={item.popupSeconds} onChange={e => update(item.id, { popupSeconds: Number(e.target.value) })} /></Field>
+                  {!applicable ? <p className="muted-text">高中年级不适用中考倒计时；原显示偏好保留，切回小学或初中后生效。</p>
+                    : target ? <Field label="自动目标时间"><input type="datetime-local" value={`${dateKey(target)}T${time}`} readOnly data-testid={`exam-target-${item.id}`} /></Field>
+                      : <p className="form-error">请选择有效的考试月日和时刻</p>}
+                </> : <div className="form-grid three"><Field label="名称"><input value={item.name} onChange={e => update(item.id, { name: e.target.value })} /></Field><Field label="目标时间"><input type="datetime-local" value={item.target} onChange={e => update(item.id, { target: e.target.value })} /></Field><Field label="提醒持续秒数"><input type="number" min={1} max={600} value={item.popupSeconds} onChange={e => update(item.id, { popupSeconds: Number(e.target.value) })} /></Field></div>}
+              </article>
+            );
+          })}
         </div>
         <div className="form-grid two"><Field label="名称"><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field><Field label="目标时间"><input type="datetime-local" value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} /></Field></div>
         <button className="button primary" onClick={add}><Plus size={18} />添加倒计时</button>
@@ -597,6 +711,30 @@ function LockSettings({ settings, setSettings, dataPath, onResetLayout, onRestor
 }
 
 /* ---------------- 公共组件 ---------------- */
+
+function AboutSettings() {
+  return (
+    <SettingsSection title="关于" description="版本信息、开源协议与作者联系方式。">
+      <div className="about-card" data-testid="about-panel">
+        <div className="about-brand">
+          <div className="about-logo">一中</div>
+          <div>
+            <h2>无锡市第一中学 · 课堂侧边栏</h2>
+            <p>离线课堂辅助工具 · 本机运行，不依赖网络</p>
+          </div>
+        </div>
+        <div className="about-grid">
+          <div><span>当前版本</span><strong data-testid="about-version">v{packageInfo.version}</strong></div>
+          <div><span>开源协议</span><strong data-testid="about-license">GPL-3.0</strong></div>
+          <div><span>邮箱</span><strong data-testid="about-email">2696790695@qq.com</strong></div>
+          <div><span>B 站 UID</span><strong data-testid="about-bilibili">1811271842</strong></div>
+          <div><span>QQ</span><strong data-testid="about-qq">2696790695</strong></div>
+        </div>
+        <p className="about-note">本项目按 GNU General Public License v3.0 开源，完整协议文本见仓库根目录的 LICENSE 文件。源码地址：github.com/bilibili-s1/Smart-Classroom-Sidebar</p>
+      </div>
+    </SettingsSection>
+  );
+}
 
 function SettingsSection({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   return <div className="settings-section"><div className="section-heading"><h2>{title}</h2><p>{description}</p></div>{children}</div>;

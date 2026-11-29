@@ -322,9 +322,10 @@ test('12:20 地面卫生提醒弹出独立置顶窗口', async ({}, testInfo) =>
   const { app, page } = await launchApp(testInfo);
   try {
     await unlock(page);
+    const pendingNotice = app.waitForEvent('window', { timeout: 15_000 });
     await setSimulation(page, '2026-09-07T12:20:00');
     await closeSettings(page);
-    const notice = await app.waitForEvent('window', { timeout: 15_000 });
+    const notice = await pendingNotice;
     await notice.waitForSelector('.notice-popup');
     await expect(notice.getByTestId('notice-popup')).toContainText('检查地面卫生');
     await notice.screenshot({ path: path.join(screenshots, '10-notice-popup.png') });
@@ -334,20 +335,27 @@ test('12:20 地面卫生提醒弹出独立置顶窗口', async ({}, testInfo) =>
   }
 });
 
-test('设置九栏齐全且各自可编辑', async ({}, testInfo) => {
+test('设置十一栏齐全且关于页显示版本、协议与联系方式', async ({}, testInfo) => {
   const { app, page } = await launchApp(testInfo);
   try {
     await unlock(page);
-    const expected = ['courses', 'notices', 'overrides', 'roster', 'appearance', 'countdown', 'time', 'security', 'lock'];
+    const expected = ['school', 'courses', 'notices', 'overrides', 'roster', 'appearance', 'countdown', 'time', 'security', 'lock', 'about'];
     for (const tab of expected) {
       await expect(page.getByTestId(`settings-tab-${tab}`)).toBeVisible();
     }
     await expect(page.locator('.settings-nav button')).toHaveCount(expected.length);
+    await page.getByTestId('settings-tab-about').click();
+    await expect(page.getByTestId('about-panel')).toBeVisible();
+    await expect(page.getByTestId('about-version')).toHaveText('v1.2.0');
+    await expect(page.getByTestId('about-license')).toHaveText('GPL-3.0');
+    await expect(page.getByTestId('about-email')).toHaveText('2696790695@qq.com');
+    await expect(page.getByTestId('about-bilibili')).toHaveText('1811271842');
+    await expect(page.getByTestId('about-qq')).toHaveText('2696790695');
     await page.getByTestId('settings-tab-courses').click();
     await expect(page.locator('.week-editor-row')).toHaveCount(12);
     await expect(page.getByTestId('week-cell-1-11')).toBeVisible();
     await page.getByTestId('settings-tab-security').click();
-    await expect(page.getByTestId('usb-debug-panel')).toHaveCount(0);
+    await expect(page.getByTestId('usb-debug-panel')).toBeVisible();
     await page.getByTestId('settings-tab-time').click();
     await expect(page.getByTestId('simulation-datetime')).toBeVisible();
     await page.getByTestId('settings-tab-lock').click();

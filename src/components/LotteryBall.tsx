@@ -4,7 +4,7 @@ import { Dices, Grip } from 'lucide-react';
 interface Props {
   x: number;
   y: number;
-  studentCount: number;
+  studentIds: number[];
   onPosition: (x: number, y: number, persist: boolean) => void;
   onDraw: () => Promise<{ id: number; name: string } | null>;
   onExpand: () => void;
@@ -12,7 +12,7 @@ interface Props {
 
 type BallPhase = 'idle' | 'rolling' | 'result';
 
-export function LotteryBall({ x, y, studentCount, onPosition, onDraw, onExpand }: Props) {
+export function LotteryBall({ x, y, studentIds, onPosition, onDraw, onExpand }: Props) {
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const restoreTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -83,12 +83,13 @@ export function LotteryBall({ x, y, studentCount, onPosition, onDraw, onExpand }
   /** 单击抽签：球面文字清空 → 随机滚动学号 1 秒 → 定格学号+姓名 → 10 秒后恢复。 */
   async function runDraw() {
     if (phase === 'rolling') return;
+    if (!studentIds.length) { await onDraw(); return; }
     setPhase('rolling');
     setResult(null);
-    const total = Math.max(1, studentCount);
-    setRollingNumber(Math.ceil(Math.random() * total));
+    const rollingId = () => studentIds[Math.floor(Math.random() * studentIds.length)];
+    setRollingNumber(rollingId());
     rollTimer.current = setInterval(() => {
-      setRollingNumber(Math.ceil(Math.random() * total));
+      setRollingNumber(rollingId());
     }, 70);
     const started = Date.now();
     const drawn = await onDraw();

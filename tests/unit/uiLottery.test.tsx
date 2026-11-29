@@ -15,6 +15,11 @@ it('distinguishes dragging, a quick draw, and double tapping to expand', async (
   pointer(ball, 'up');
   expect(api.updateLayout.mock.lastCall![0].lotteryBall).toMatchObject({ x: 8, y: 8 });
   expect(api.lotteryDraw).not.toHaveBeenCalled();
+  pointer(ball, 'down');
+  pointer(ball, 'move', 50, 60);
+  pointer(ball, 'cancel');
+  await tick(300);
+  expect(api.lotteryDraw).not.toHaveBeenCalled();
   tap(ball);
   await tick(300);
   expect(ball.dataset.phase).toBe('rolling');
@@ -87,4 +92,47 @@ it('edits the candidate pool and draw rules; displays bridge results and history
   expect(el('.history-empty')).toBeTruthy();
   lottery.emit({ ...profile, storage: 'usb', binding: { serialNumber: 'fixture-key', volumeLabel: 'CLASS' } });
   expect(el('.lottery-profile-status').textContent).toContain('fixture-key');
+});
+
+it('uses actual non-contiguous IDs for rolling and limits draw counts to current roster size', async ({ onTestFinished }) => {
+  const data = fixture();
+  data.store.settings.students = [{ id: 70, name: 'A', gender: 'female' }, { id: 99, name: 'B', gender: '' }];
+  const { api } = bridge(data);
+  api.lotteryDraw.mockResolvedValue({ ok: true, profile: { ...data.lottery, pool: [70, 99], history: [{
+    id: 'new', kind: 'students', at: new Date().toISOString(), students: [data.store.settings.students[0]], groups: [],
+  }] } });
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.99);
+  onTestFinished(() => random.mockRestore());
+  await render();
+  tap(byId('lottery-ball'));
+  await tick(370);
+  expect(byId('lottery-rolling').textContent).toBe('99');
+  await tick(1000);
+  expect(byId('lottery-ball-result').textContent).toBe('70号 A');
+  tap(byId('lottery-ball')); tap(byId('lottery-ball'));
+  await fill(byId('lottery-count'), '999');
+  expect((byId('lottery-count') as HTMLInputElement).value).toBe('2');
+  await click(button('只抽女生'));
+  await click(byId('lottery-draw'));
+  expect(api.lotteryDraw).toHaveBeenLastCalledWith('students', 2, 'female');
+});
+
+it('empty rosters do not roll fictitious IDs or allow student draws, but still allow group draws', async () => {
+  const data = fixture();
+  data.store.settings.students = [];
+  const { api } = bridge(data);
+  api.lotteryDraw.mockResolvedValue({ ok: false, error: '学生名单为空' });
+  await render();
+  tap(byId('lottery-ball'));
+  await tick(300);
+  expect(byId('lottery-ball').dataset.phase).toBe('idle');
+  expect(document.querySelector('[data-testid="lottery-rolling"]')).toBeNull();
+  expect(el('.global-toast').textContent).toContain('学生名单为空');
+  tap(byId('lottery-ball')); tap(byId('lottery-ball'));
+  expect((byId('lottery-draw') as HTMLButtonElement).disabled).toBe(true);
+  expect(el('.lottery-controls').textContent).toContain('暂无学生');
+  await click(button('抽学习小组'));
+  expect((byId('lottery-draw') as HTMLButtonElement).disabled).toBe(false);
+  await click(byId('lottery-draw'));
+  expect(api.lotteryDraw).toHaveBeenLastCalledWith('groups', 1, 'all');
 });

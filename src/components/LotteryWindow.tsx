@@ -39,7 +39,7 @@ export function LotteryWindow({ profile, students, studentError, onDraw, onUpdat
   const selectedSet = useMemo(() => new Set(profile.pool), [profile.pool]);
   const visibleStudents = students.filter((student) => poolFilter === 'all' || student.gender === poolFilter);
   const currentResult = profile.history.find((entry) => entry.kind === kind);
-  const maxCount = kind === 'students' ? 40 : 8;
+  const maxCount = kind === 'students' ? Math.max(1, students.length) : 8;
 
   async function draw() {
     setDrawing(true);
@@ -99,7 +99,8 @@ export function LotteryWindow({ profile, students, studentError, onDraw, onUpdat
                   {!hasAnyGender && <small data-testid="gender-hint">请先在设置中补充性别</small>}
                 </div>
               )}
-              <button className="lottery-draw-button" onClick={draw} disabled={drawing || Boolean(studentError)} data-testid="lottery-draw"><Dices size={26} />{drawing ? '正在抽取…' : kind === 'students' ? '开始抽学生' : '开始抽小组'}</button>
+              <button className="lottery-draw-button" onClick={draw} disabled={drawing || (kind === 'students' && (Boolean(studentError) || !students.length))} data-testid="lottery-draw"><Dices size={26} />{drawing ? '正在抽取…' : kind === 'students' ? '开始抽学生' : '开始抽小组'}</button>
+              {kind === 'students' && !students.length && !studentError && <p className="muted-text">暂无学生，请先在名单设置中添加学生。</p>}
             </div>
 
             {error && <div className="lottery-alert" data-testid="lottery-error"><CircleHelp size={18} />{error}</div>}

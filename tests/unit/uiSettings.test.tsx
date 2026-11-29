@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
-import { bridge, button, byId, click, el, field, fill, fixture, render } from './uiHarness';
+import { bridge, button, byId, click, el, field, fill, fixture, render, tick } from './uiHarness';
 
 async function openSettings() {
   const data = fixture();
@@ -11,6 +11,101 @@ async function openSettings() {
   return { ...desktop, data };
 }
 const tab = (name: string) => click(byId(`settings-tab-${name}`));
+
+it('configures annual exam dates, independently hides both exams and applies grade restrictions', async () => {
+  const { api } = await openSettings();
+  expect(document.querySelectorAll('.sidebar-countdown')).toHaveLength(2);
+  await tab('countdown');
+  expect((byId('exam-target-zhongkao') as HTMLInputElement).value).toBe('2029-06-14T09:00');
+  await fill(byId('exam-month-zhongkao'), '7');
+  await fill(byId('exam-day-zhongkao'), '20');
+  await fill(byId('exam-time-zhongkao'), '10:30');
+  await fill(byId('exam-month-gaokao'), '8');
+  await fill(byId('exam-day-gaokao'), '1');
+  await fill(byId('exam-time-gaokao'), '08:30');
+  expect((byId('exam-target-zhongkao') as HTMLInputElement).value).toBe('2029-07-20T10:30');
+  await click(byId('countdown-show-gaokao'));
+  await click(byId('settings-save'));
+  expect(api.updateSettings.mock.lastCall![0].countdowns).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: 'zhongkao', target: '2001-07-20T10:30' }),
+    expect.objectContaining({ id: 'gaokao', target: '2001-08-01T08:30', showCountdown: false }),
+  ]));
+  await click(el('[aria-label="关闭设置"]'));
+  expect(document.querySelectorAll('.sidebar-countdown')).toHaveLength(1);
+  expect(byId('sidebar-countdown').textContent).toContain('中考倒计时');
+  expect(document.querySelector('.schedule-footer [data-countdown-id="gaokao"]')).toBeNull();
+  await click(byId('settings-button'));
+  await tab('countdown');
+  await click(byId('countdown-show-zhongkao'));
+  await click(byId('settings-save'));
+  expect(document.querySelectorAll('.sidebar-countdown')).toHaveLength(0);
+  await click(byId('countdown-show-zhongkao'));
+  await click(byId('countdown-show-gaokao'));
+  await tab('school');
+  await fill(byId('class-grade'), '10');
+  await tab('countdown');
+  expect((byId('countdown-show-zhongkao') as HTMLInputElement).disabled).toBe(true);
+  await click(byId('settings-save'));
+  expect(document.querySelectorAll('.sidebar-countdown')).toHaveLength(1);
+  expect(byId('sidebar-countdown').textContent).toContain('高考倒计时');
+  await tab('school');
+  await fill(byId('class-grade'), '1');
+  await click(byId('settings-save'));
+  expect(document.querySelectorAll('.sidebar-countdown')).toHaveLength(2);
+  await tab('countdown');
+  await fill(byId('exam-month-gaokao'), '1');
+  await fill(byId('exam-day-gaokao'), '31');
+  await fill(byId('exam-month-gaokao'), '2');
+  expect((byId('exam-day-gaokao') as HTMLSelectElement).value).toBe('28');
+});
+
+it('synchronizes school and class settings with the sidebar and schedule, rejects empty names', async () => {
+  const { api } = await openSettings();
+  await tab('school');
+  await fill(field('学校全称'), ' 新学校 ');
+  await fill(field('侧边栏简称'), ' 新校 ');
+  expect(document.querySelector('[data-testid="settings-tab-class"]')).toBeNull();
+  expect(Array.from(byId('class-grade').querySelectorAll('option')).map(option => option.textContent)).toEqual([
+    '一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三', '高一', '高二', '高三',
+  ]);
+  await fill(byId('class-grade'), '10');
+  await fill(byId('class-number'), ' ');
+  await click(byId('settings-save'));
+  expect(api.updateSettings).not.toHaveBeenCalled();
+  expect(el('.settings-footer').textContent).toContain('保存失败');
+  await fill(byId('class-number'), ' 3 ');
+  expect(byId('class-preview').textContent).toContain('高一（3）班');
+  await click(byId('settings-save'));
+  expect(api.updateSettings.mock.lastCall![0]).toMatchObject({ schoolName: '新学校', schoolShortName: '新校', grade: 10, classNumber: '3' });
+  await click(el('[aria-label="关闭设置"]'));
+  expect(el('.school-copy strong').textContent).toBe('新校');
+  expect(byId('sidebar-class').textContent).toBe('高一（3）班');
+  expect(el('.schedule-toolbar .eyebrow').textContent).toBe('高一（3）班');
+});
+
+it('shows automatic June 7 targets using the system clock even when simulation is enabled', async () => {
+  const { api } = await openSettings();
+  await tab('school');
+  await fill(byId('class-grade'), '12');
+  await tab('time');
+  await click(byId('simulation-enabled'));
+  await fill(byId('simulation-datetime'), '2040-01-01T08:10');
+  await click(byId('settings-save'));
+  await tab('countdown');
+  const target = byId('exam-target-gaokao') as HTMLInputElement;
+  expect(target.readOnly).toBe(true);
+  expect(target.value).toBe('2027-06-07T09:00');
+  await click(el('[aria-label="关闭设置"]'));
+  const remaining = new Date(2027, 5, 7, 9).getTime() - Date.now();
+  expect(byId('sidebar-countdown').textContent).toBe(`高考倒计时${Math.floor(remaining / 86400000)} 天`);
+  expect(el('.schedule-footer').textContent).not.toContain('已到目标时间');
+  vi.setSystemTime(new Date(2027, 5, 7, 9));
+  await tick(1000);
+  await click(byId('settings-button'));
+  await tab('countdown');
+  expect((byId('exam-target-gaokao') as HTMLInputElement).value).toBe('2028-06-07T09:00');
+  expect(api.updateSettings).toHaveBeenCalledOnce();
+});
 
 it('saves edited fixed lessons, period times, Saturday lessons, and subject details together', async () => {
   const { api, data } = await openSettings();
@@ -67,7 +162,7 @@ it('stages duty assignments, roster genders, appearance, countdowns and clock se
   await click(button('添加 / 替换手动安排'));
   await tab('countdown');
   await click(button('添加倒计时'));
-  const countdown = document.querySelectorAll('.editor-card')[1];
+  const countdown = document.querySelectorAll('.editor-card')[2];
   await fill(field('名称', countdown), 'Quiz');
   await click(el('input[type="checkbox"]', countdown));
   await click(button('添加提醒'));
@@ -156,4 +251,72 @@ it('saves simulated lock options, displays backup feedback, and requires confirm
   await click(button('从备份恢复'));
   expect(el('.school-copy').textContent).toContain('Restored school');
   expect(document.querySelector('.settings-panel')).toBeNull();
+});
+
+it('adds, edits and deletes students locally, permits duplicate names and applies all fields only on Save', async () => {
+  const { api, data } = await openSettings();
+  await tab('roster');
+  await fill(byId('student-id-input'), '70');
+  await fill(byId('student-name-input'), ' 同学3 ');
+  await fill(byId('student-gender-input'), 'female');
+  await click(byId('student-save'));
+  expect(byId('student-row-70').textContent).toContain('同学3');
+  expect(el('.student-gender-summary').textContent).toContain('名单共 4 人');
+  await click(byId('student-edit-2'));
+  await fill(byId('student-name-input'), 'Cancelled edit');
+  await click(button('取消编辑'));
+  expect(byId('student-row-2').textContent).toContain('同学2');
+  await click(byId('student-edit-2'));
+  await fill(byId('student-id-input'), '99');
+  await fill(byId('student-name-input'), 'Updated');
+  await fill(byId('student-gender-input'), 'male');
+  await click(byId('student-save'));
+  expect(document.querySelector('[data-testid="student-row-2"]')).toBeNull();
+  expect(byId('student-row-99').textContent).toContain('Updated');
+  vi.stubGlobal('confirm', () => false);
+  await click(byId('student-delete-1'));
+  expect(byId('student-row-1')).toBeTruthy();
+  vi.stubGlobal('confirm', () => true);
+  await click(byId('student-delete-1'));
+  expect(document.querySelector('[data-testid="student-row-1"]')).toBeNull();
+  expect(api.updateSettings).not.toHaveBeenCalled();
+  expect(data.store.settings.students).toBeUndefined();
+  await click(byId('settings-save'));
+  expect(api.updateSettings.mock.lastCall![0].students).toEqual([
+    { id: 3, name: '同学3', gender: '' },
+    { id: 70, name: '同学3', gender: 'female' },
+    { id: 99, name: 'Updated', gender: 'male' },
+  ]);
+  await click(el('[aria-label="关闭设置"]'));
+  await click(byId('settings-button'));
+  await tab('roster');
+  expect(document.querySelectorAll('.gender-student-row')).toHaveLength(3);
+  expect(byId('student-row-99').textContent).toContain('Updated');
+  await click(button('清除全部性别设置'));
+  await click(byId('settings-save'));
+  expect(api.updateSettings.mock.lastCall![0].students!.every(student => student.gender === '')).toBe(true);
+});
+
+it('rejects invalid student fields and duplicate IDs, and closing settings discards unsaved roster edits', async () => {
+  const { api } = await openSettings();
+  await tab('roster');
+  await fill(byId('student-id-input'), '0');
+  await click(byId('student-save'));
+  expect(byId('student-form-error').textContent).toContain('正整数');
+  await fill(byId('student-id-input'), '50');
+  await fill(byId('student-name-input'), ' ');
+  await click(byId('student-save'));
+  expect(byId('student-form-error').textContent).toContain('姓名');
+  await fill(byId('student-name-input'), 'New');
+  await fill(byId('student-id-input'), '1');
+  await click(byId('student-save'));
+  expect(byId('student-form-error').textContent).toContain('已存在');
+  await fill(byId('student-id-input'), '50');
+  await click(byId('student-save'));
+  expect(byId('student-row-50')).toBeTruthy();
+  await click(el('[aria-label="关闭设置"]'));
+  expect(api.updateSettings).not.toHaveBeenCalled();
+  await click(byId('settings-button'));
+  await tab('roster');
+  expect(document.querySelector('[data-testid="student-row-50"]')).toBeNull();
 });

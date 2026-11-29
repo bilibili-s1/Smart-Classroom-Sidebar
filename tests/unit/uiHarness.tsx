@@ -1,5 +1,6 @@
 import { act, type ReactNode } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import * as ReactDOMClient from 'react-dom/client';
+import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, vi } from 'vitest';
 import App from '../../src/App';
 import type { Bootstrap, DesktopApi } from '../../src/types';
@@ -18,7 +19,7 @@ export function fixture(): Bootstrap {
     },
     usbDrives: [], auth: { unlocked: false, source: 'none' },
     lock: { locked: true, hookActive: false, hookMessage: '测试状态', shortcutRegistered: false },
-    testMode: true, platform: 'win32', dataPath: 'memory', studentError: '',
+    testMode: true, alphaHitTest: false, platform: 'win32', dataPath: 'memory', studentError: '',
   }) as Bootstrap;
   return data;
 }
@@ -37,6 +38,7 @@ function channel<T>() {
 export function bridge(data = fixture()) {
   const auth = channel<Bootstrap['auth']>(), usb = channel<Bootstrap['usbDrives']>();
   const lottery = channel<Bootstrap['lottery']>(), lock = channel<Bootstrap['lock']>();
+  const pointerSample = channel<{ x: number; y: number; ignore: boolean }>();
   const ok = async () => ({ ok: true });
   const api = {
     getBootstrap: vi.fn<DesktopApi['getBootstrap']>().mockResolvedValue(data),
@@ -60,10 +62,10 @@ export function bridge(data = fixture()) {
     clearLotteryHistory: vi.fn<DesktopApi['clearLotteryHistory']>(),
     onAuthChanged: auth.subscribe, onUsbChanged: usb.subscribe,
     onLotteryChanged: lottery.subscribe, onLockChanged: lock.subscribe,
-    onPointerSample: vi.fn(() => () => {}),
+    onPointerSample: pointerSample.subscribe,
   } satisfies Partial<DesktopApi>;
   vi.stubGlobal('desktopApi', api);
-  return { api, auth, usb, lottery, lock };
+  return { api, auth, usb, lottery, lock, pointerSample };
 }
 
 let root: Root | undefined;
@@ -84,8 +86,17 @@ afterEach(() => {
 });
 
 export async function render(node: ReactNode = <App />) {
-  root = createRoot(el('#root'));
+  root = ReactDOMClient.createRoot(el('#root'));
   await act(async () => root!.render(node));
+}
+export async function renderEntry(load: () => Promise<unknown>) {
+  const mock = vi.mocked(ReactDOMClient.createRoot);
+  const create = mock.getMockImplementation()!;
+  mock.mockImplementationOnce((...args) => {
+    root = create(...args);
+    return root;
+  });
+  await act(async () => { await load(); });
 }
 export function el<T extends HTMLElement = HTMLElement>(selector: string, scope: ParentNode = document): T {
   const item = scope.querySelector<T>(selector);

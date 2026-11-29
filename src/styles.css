@@ -158,7 +158,7 @@ button { border: 0; background: none; }
 .school-copy { text-align: center; line-height: 1.35; }
 .school-copy strong { display: block; font-size: .76rem; white-space: nowrap; }
 .school-copy span { color: var(--muted); font-size: .62rem; }
-.tool-nav { display: flex; flex-direction: column; gap: 8px; padding-top: 13px; flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.tool-nav { --tool-button-height: 70px; display: flex; flex-direction: column; gap: calc(8px / 3); padding-top: 13px; flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .tool-nav::-webkit-scrollbar { display: none; }
 .tool-button {
   position: relative;
@@ -178,6 +178,13 @@ button { border: 0; background: none; }
   user-select: none;
 }
 .tool-button:hover { background: var(--panel-soft); color: var(--text); }
+.tool-nav .tool-button {
+  /* The icon, text and their gap remain unchanged; only excess height is divided by three. */
+  min-height: calc((var(--tool-button-height) + 2 * (33px + .825rem)) / 3);
+  padding-top: calc(8px / 3);
+  padding-bottom: calc(8px / 3);
+}
+.tool-nav .lock-tool { margin-top: 1px; }
 .tool-button.is-active { background: var(--accent-soft); color: var(--accent-dark); }
 .tool-icon { height: 28px; display: flex; align-items: center; justify-content: center; }
 .tool-count { position: absolute; right: 4px; top: 5px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #fff; background: #d84e55; font-size: .62rem; }
@@ -195,8 +202,8 @@ button { border: 0; background: none; }
 .sidebar-top .school-badge { width: 46px; height: 46px; min-width: 46px; }
 .sidebar-top .school-copy { text-align: left; }
 .sidebar-top .school-copy strong { font-size: .9rem; }
-.sidebar-top .tool-nav { flex-direction: row; padding: 0; gap: 8px; }
-.sidebar-top .tool-button { min-width: 102px; min-height: 68px; padding: 6px 12px; }
+.sidebar-top .tool-nav { --tool-button-height: 68px; flex-direction: row; padding: 0; gap: calc(8px / 3); }
+.sidebar-top .tool-button { min-width: 102px; padding: 2px 12px; }
 .sidebar-top .sidebar-bottom { margin: 0 0 0 auto; flex-direction: row; align-items: center; }
 .sidebar-top .sidebar-clock { border: 0; border-left: 1px solid var(--border); padding: 0 12px; }
 .sidebar-top .settings-button { min-width: 80px; }
@@ -246,10 +253,10 @@ button { border: 0; background: none; }
 }
 .position-right .tool-card { transform-origin: top right; }
 .tool-card.is-detached { z-index: 35; border-color: var(--border-strong); }
-.tool-card.is-collapsed { max-height: 62px; }
 /* 课程表浮窗：高度固定为屏幕 70%，宽度为原设计的 0.8 倍 */
 .tool-card.schedule-card { width: 310px; height: 70vh; max-height: 70vh; }
 .tool-card.schedule-card.week-card { width: min(672px, calc(100vw - 150px)); }
+.tool-card.is-collapsed { height: auto; max-height: 62px; }
 .card-header { height: 60px; min-height: 60px; display: flex; align-items: center; border-bottom: 1px solid var(--border); padding: 0 9px 0 15px; background: var(--panel-solid); }
 .is-collapsed .card-header { border-bottom: 0; }
 .card-drag-handle { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 10px; user-select: none; }
@@ -425,8 +432,8 @@ button { border: 0; background: none; }
 .settings-header p { margin: 5px 0 0; color: var(--muted); font-size: .67rem; }
 .settings-header-actions { display: flex; align-items: center; gap: 9px; }
 .settings-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 184px 1fr; }
-.settings-nav { padding: 14px 10px; display: flex; flex-direction: column; gap: 5px; background: var(--panel-soft); border-right: 1px solid var(--border); }
-.settings-nav button { min-height: 48px; padding: 0 13px; display: flex; align-items: center; gap: 10px; border-radius: 11px; color: var(--muted); text-align: left; font-size: .78rem; }
+.settings-nav { padding: 14px 10px; display: flex; flex-direction: column; gap: 5px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; background: var(--panel-soft); border-right: 1px solid var(--border); }
+.settings-nav button { flex: 0 0 auto; min-height: 48px; padding: 0 13px; display: flex; align-items: center; gap: 10px; border-radius: 11px; color: var(--muted); text-align: left; font-size: .78rem; }
 .settings-nav button:hover { color: var(--text); background: var(--panel-solid); }
 .settings-nav button.active { color: var(--accent-dark); background: var(--accent-soft); font-weight: 700; }
 .settings-content { min-width: 0; overflow: auto; padding: 23px 26px 35px; }
@@ -533,6 +540,7 @@ button { border: 0; background: none; }
 
 @media (max-height: 780px) {
   .tool-button { min-height: 59px; }
+  .tool-nav { --tool-button-height: 59px; }
   .school-brand { padding-bottom: 8px; }
   .school-badge { width: 43px; height: 43px; min-width: 43px; }
   .sidebar-clock { display: none; }
@@ -696,8 +704,9 @@ button { border: 0; background: none; }
 .student-gender-summary strong { color: var(--accent-dark); }
 .gender-student-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin: 15px 0 20px; max-height: 430px; overflow: auto; padding-right: 4px; }
 .gender-student-row { min-height: 48px; padding: 6px 8px 6px 10px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-soft); }
-.gender-id { width: 25px; height: 25px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--accent-dark); background: var(--accent-soft); font-size: .58rem; }
-.gender-student-row strong { flex: 1; font-size: .7rem; }
+.gender-id { min-width: 25px; height: 25px; padding: 0 3px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 6px; color: var(--accent-dark); background: var(--accent-soft); font-size: .58rem; }
+.gender-student-row strong { flex: 1; min-width: 0; font-size: .7rem; overflow-wrap: anywhere; }
+.gender-student-row .icon-button { flex-shrink: 0; }
 .gender-student-row select { min-height: 31px; padding: 0 5px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: var(--panel-solid); font-size: .62rem; }
 
 .theme-dark .ball-result, .theme-dark .lottery-result-stage { color-scheme: dark; }
@@ -783,3 +792,16 @@ button { border: 0; background: none; }
 .row-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .row-actions input[type="time"] { width: 108px; }
 .row-actions input:not([type]) { width: 180px; }
+
+/* 关于 */
+.about-card { padding: 22px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel-solid); }
+.about-brand { display: flex; align-items: center; gap: 15px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
+.about-logo { width: 58px; height: 58px; min-width: 58px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: linear-gradient(140deg, #3a6fb0, #21456f); font-size: 1.02rem; font-weight: 750; letter-spacing: .04em; box-shadow: 0 8px 20px rgba(22, 49, 81, .25); }
+.about-brand h2 { margin: 0 0 4px; font-size: 1.12rem; }
+.about-brand p { margin: 0; color: var(--muted); font-size: .7rem; }
+.about-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 18px 0; }
+.about-grid > div { padding: 11px 13px; display: flex; flex-direction: column; gap: 3px; border-radius: 11px; background: var(--panel-soft); }
+.about-grid > div:first-child { grid-column: 1 / -1; }
+.about-grid span { color: var(--muted); font-size: .64rem; }
+.about-grid strong { color: var(--text); font-size: .82rem; overflow-wrap: anywhere; }
+.about-note { margin: 0; color: var(--muted); font-size: .68rem; line-height: 1.7; }

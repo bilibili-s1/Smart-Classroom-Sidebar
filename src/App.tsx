@@ -141,14 +141,15 @@ export default function App() {
   const now = store ? getSimulatedNow(store.settings.simulation.enabled, store.settings.simulation.dateTime, realNow) : realNow;
   const effectiveCourses = useMemo(() => bootstrap && store ? getEffectiveCourseData(bootstrap.courses, store.settings) : null, [bootstrap, store?.settings]);
   const effectiveTimetable = useMemo(() => bootstrap && store ? getEffectiveTimetable(bootstrap.timetable, store.settings) : null, [bootstrap, store?.settings]);
-  const students = useMemo<Student[]>(() => (bootstrap?.students || []).map((student) => {
+  const students = useMemo<Student[]>(() => (store?.settings.students ?? bootstrap?.students ?? []).map((student) => {
     const gender = store?.settings.studentGenders?.[String(student.id)];
-    return { ...student, gender: gender === 'male' || gender === 'female' ? gender : '' };
-  }), [bootstrap?.students, store?.settings.studentGenders]);
+    return { ...student, gender: store?.settings.students ? student.gender
+      : gender === 'male' || gender === 'female' ? gender : student.gender };
+  }).sort((a, b) => a.id - b.id), [bootstrap?.students, store?.settings.students, store?.settings.studentGenders]);
   const dayCourses = useMemo(() => bootstrap && store && effectiveCourses && effectiveTimetable
     ? getCoursesForDate(dateKey(now), effectiveTimetable, effectiveCourses, store.settings.weekParity, store.overrides, now, store.settings.dayOverrides)
     : [], [bootstrap, store, effectiveCourses, effectiveTimetable, dateKey(now), now.getHours(), now.getMinutes()]);
-  const duty = store ? getDutyInfo(dateKey(now), now, store.settings.duty, students.map((student) => student.name)) : null;
+  const duty = store ? getDutyInfo(dateKey(now), now, store.settings.duty, students) : null;
   const activeAnnouncements = store ? getActiveAnnouncements(store.announcements, now) : [];
   const classStatus: ClassStatus = useMemo(() => getClassStatus(dayCourses, now), [dayCourses, now]);
 
@@ -246,8 +247,9 @@ export default function App() {
     if (!dataResult.ok) { showToast(dataResult.error || '课表数据保存失败'); return false; }
     const layout = { ...store.layout, position };
     setStore({ ...store, settings, overrides: activeOverrides, announcements, layout });
+    if (settings.students && bootstrap) setBootstrap({ ...bootstrap, studentError: '' });
     await window.desktopApi.updateLayout(layout);
-    showToast('设置与课表数据已保存');
+    showToast(settingsResult.warning || '设置与课表数据已保存');
     return true;
   }
 
@@ -261,6 +263,16 @@ export default function App() {
   function openSettings() {
     if (auth.unlocked) setSettingsOpen(true);
     else setPasswordOpen(true);
+  }
+
+  function onRestored(restored: AppStore) {
+    setStore(restored);
+    setSettingsOpen(false);
+    void window.desktopApi.getBootstrap().then(value => {
+      setBootstrap(value);
+      setLotteryProfile(value.lottery);
+      showToast('备份已恢复，请重新解锁设置');
+    }).catch(error => showToast(`恢复后刷新名单失败：${error.message}`));
   }
 
   async function drawLottery(kind: LotteryKind, count: number, filter: LotteryFilter): Promise<string | null> {
@@ -312,10 +324,10 @@ export default function App() {
     <div
       className={`app-root theme-${store.settings.theme} position-${store.layout.position} ${bootstrap.testMode ? 'test-mode' : ''}`}
       style={rootStyle}
-      onMouseMove={handleRootMouseMove}
+      onMouseMove={bootstrap.alphaHitTest ? undefined : handleRootMouseMove}
       onGotPointerCapture={event => { capturedPointer.current = { target: event.target as Element, id: event.pointerId }; }}
       onLostPointerCapture={event => { if (capturedPointer.current?.id === event.pointerId) capturedPointer.current = null; }}
-      onMouseLeave={() => { if (!isDragging()) routeMouse(true); }}
+      onMouseLeave={bootstrap.alphaHitTest ? undefined : () => { if (!isDragging()) routeMouse(true); }}
     >
       {store.layout.collapsed ? (
         <button className={`expand-sidebar expand-${store.layout.position}`} onClick={() => updateLayout({ ...store.layout, collapsed: false })} data-interactive="true" data-testid="expand-sidebar">
@@ -326,6 +338,7 @@ export default function App() {
           settings={store.settings}
           layout={store.layout}
           now={now}
+          realNow={realNow}
           auth={auth}
           classStatus={classStatus}
           announcementCount={activeAnnouncements.length}
@@ -357,9 +370,9 @@ export default function App() {
             onChange={(patch, persist) => updateCard(id, patch, persist)}
             onClose={() => updateCard(id, { open: false })}
           >
-            {id === 'schedule' && <ScheduleCard now={now} timetable={effectiveTimetable!} courses={effectiveCourses} settings={store.settings} overrides={store.overrides} view={store.layout.scheduleView} onViewChange={(scheduleView) => updateLayout({ ...store.layout, scheduleView })} onOpenCourse={setSelectedCourse} />}
+            {id === 'schedule' && <ScheduleCard now={now} realNow={realNow} timetable={effectiveTimetable!} courses={effectiveCourses} settings={store.settings} overrides={store.overrides} view={store.layout.scheduleView} onViewChange={(scheduleView) => updateLayout({ ...store.layout, scheduleView })} onOpenCourse={setSelectedCourse} />}
             {id === 'current' && <CurrentCard now={now} timetable={effectiveTimetable!} courses={effectiveCourses} settings={store.settings} overrides={store.overrides} />}
-            {id === 'duty' && <DutyCard now={now} settings={store.settings.duty} studentNames={students.map((student) => student.name)} />}
+            {id === 'duty' && <DutyCard now={now} settings={store.settings.duty} students={students} />}
             {id === 'notices' && <NoticeCard now={now} announcements={store.announcements} />}
           </ToolCard>
         );
@@ -369,7 +382,7 @@ export default function App() {
         <LotteryBall
           x={ballX}
           y={ballY}
-          studentCount={students.length || 40}
+          studentIds={students.map(student => student.id)}
           onPosition={(x, y, persist) => updateLayout({ ...store.layout, lotteryBall: { ...store.layout.lotteryBall, x, y, visible: true } }, persist)}
           onDraw={drawFromBall}
           onExpand={() => updateLayout({ ...store.layout, lotteryBall: { ...store.layout.lotteryBall, expanded: true } })}
@@ -395,7 +408,7 @@ export default function App() {
       {toast && <div className="global-toast" data-interactive="true">{toast}<button onClick={() => setToast('')}><X size={17} /></button></div>}
       {selectedCourse && <CourseDetailDialog course={selectedCourse} detail={effectiveCourses.courseDetails[selectedCourse.course]} onClose={() => setSelectedCourse(null)} />}
       {passwordOpen && <PasswordDialog onCancel={() => setPasswordOpen(false)} onSuccess={(value) => { setAuth(value); setPasswordOpen(false); setSettingsOpen(true); }} />}
-      {settingsOpen && <SettingsPanel store={store} timetable={bootstrap.timetable} courses={bootstrap.courses} students={students} now={now} usbDrives={usbDrives} dataPath={bootstrap.dataPath} onSaved={saveSettings} onClose={() => setSettingsOpen(false)} onLock={async () => { setAuth(await window.desktopApi.lockSettings()); setSettingsOpen(false); }} onResetLayout={resetLayout} onRestored={(restored) => { setStore(restored); setSettingsOpen(false); showToast('备份已恢复，请重新解锁设置'); }} />}
+      {settingsOpen && <SettingsPanel store={store} timetable={bootstrap.timetable} courses={bootstrap.courses} students={students} now={now} usbDrives={usbDrives} dataPath={bootstrap.dataPath} onSaved={saveSettings} onClose={() => setSettingsOpen(false)} onLock={async () => { setAuth(await window.desktopApi.lockSettings()); setSettingsOpen(false); }} onResetLayout={resetLayout} onRestored={onRestored} />}
     </div>
   );
 }
@@ -406,9 +419,8 @@ function PasswordDialog({ onCancel, onSuccess }: { onCancel: () => void; onSucce
   const [checking, setChecking] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  // 悬浮层默认不可聚焦，打开密码框时先恢复可聚焦再让输入框获得焦点。
+  // App owns the native focus transition; only focus the DOM input here.
   useEffect(() => {
-    void window.desktopApi.setWindowFocusable(true);
     const timer = setTimeout(() => inputRef.current?.focus(), 60);
     return () => clearTimeout(timer);
   }, []);

@@ -3,6 +3,7 @@ export type SidebarPosition = 'left' | 'right' | 'top';
 export type ToolId = 'schedule' | 'current' | 'duty' | 'notices' | 'lock' | 'lottery';
 export type CourseStatus = 'current' | 'next' | 'future' | 'ended';
 export type Gender = '' | 'male' | 'female';
+export type SchoolGrade = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 
 export interface Period {
   period: number;
@@ -66,6 +67,7 @@ export interface UsbKey {
 export interface CountdownItem {
   id: string;
   name: string;
+  // Exam countdowns use only the month, day and time; the year is calculated.
   target: string;
   showCountdown: boolean;
   notify: boolean;
@@ -102,6 +104,8 @@ export interface SaturdayCourse {
 export interface AppSettings {
   schoolName: string;
   schoolShortName: string;
+  grade: SchoolGrade;
+  classNumber: string;
   badgeText: string;
   gaokaoTarget: string;
   weekParity: WeekParitySettings;
@@ -119,6 +123,7 @@ export interface AppSettings {
   usbKeys: UsbKey[];
   lockBackground: string;
   studentGenders: Record<string, Gender>;
+  students?: Student[];
   preparationBellMinutes: number;
   periodTimes: Record<string, PeriodTime>;
   saturdayCourses: SaturdayCourse[];
@@ -264,6 +269,7 @@ export interface LotteryProfile {
   storage: 'local' | 'usb';
   location: string;
   pool: number[];
+  rosterIds?: number[];
   drawn: number[];
   settings: { excludeDrawn: boolean; allowRepeat: boolean };
   history: LotteryHistoryEntry[];
@@ -295,6 +301,7 @@ export interface Bootstrap {
   dataPath: string;
   platform: string;
   testMode: boolean;
+  alphaHitTest: boolean;
   lottery: LotteryProfile;
   lock: LockStatus;
 }
@@ -304,7 +311,7 @@ export interface DesktopApi {
   verifyPassword: (password: string) => Promise<{ ok: boolean; auth?: AuthState; error?: string }>;
   lockSettings: () => Promise<AuthState>;
   activity: () => Promise<void>;
-  updateSettings: (settings: AppSettings) => Promise<{ ok: boolean; error?: string }>;
+  updateSettings: (settings: AppSettings) => Promise<{ ok: boolean; error?: string; warning?: string }>;
   updateLayout: (layout: AppLayout) => Promise<void>;
   updateData: (data: { overrides: TemporaryOverride[]; announcements: Announcement[] }) => Promise<{ ok: boolean; error?: string }>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<{ ok: boolean; error?: string }>;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import timetableJson from '../data/timetable.json';
 import coursesJson from '../data/courses.json';
+import defaults from '../data/app-defaults.json';
 import {
   dateKey,
   findNextSameCourse,
@@ -16,6 +17,9 @@ import {
   getWeekParity,
   pruneExpiredOverrides,
   schoolDayOffset,
+  getExamTarget,
+  getDisplayedCountdowns,
+  isSchoolGrade,
 } from './engine';
 import type { Announcement, AppSettings, CourseData, TemporaryOverride, TimetableData, WeekParitySettings } from './types';
 
@@ -23,6 +27,73 @@ const timetable = timetableJson as TimetableData;
 const courses = coursesJson as unknown as CourseData;
 const parity: WeekParitySettings = { referenceDate: '2026-09-07', referenceParity: 'odd' };
 const noOverrides: TemporaryOverride[] = [];
+
+it('所有年级的高考目标均为6月7日，按系统时间计算并在到期后顺延一年', () => {
+  const now = new Date(2026, 10, 29, 9);
+  for (let grade = 1; grade <= 12; grade++) {
+    if (!isSchoolGrade(grade)) throw new Error('Invalid fixture grade');
+    const target = getExamTarget(grade, now, 'gaokao', '2001-06-07T09:00');
+    expect([target.getFullYear(), target.getMonth() + 1, target.getDate(), target.getHours()])
+      .toEqual([2027 + 12 - grade, 6, 7, 9]);
+  }
+  expect(getExamTarget(12, new Date(2027, 5, 7, 8, 59), 'gaokao', '2001-06-07T09:00').getFullYear()).toBe(2027);
+  expect(getExamTarget(12, new Date(2027, 5, 7, 9), 'gaokao', '2001-06-07T09:00').getFullYear()).toBe(2028);
+  expect(getExamTarget(7, new Date(2027, 5, 8), 'gaokao', '2001-06-07T09:00').getFullYear()).toBe(2033);
+  expect(getExamTarget(12, new Date(2027, 11, 31), 'gaokao', '2001-06-07T09:00').getFullYear()).toBe(2028);
+  expect(() => getExamTarget(12, new Date('invalid'), 'gaokao', '2001-06-07T09:00')).toThrow('年级或系统时间无效');
+});
+
+it('考试忽略配置年份与模拟时间，自定义倒计时仍显示最近一个', () => {
+  const settings: AppSettings = { ...defaults.settings, grade: 12, theme: 'light',
+    weekParity: { referenceDate: '2026-09-07', referenceParity: 'odd' }, dayOverrides: [],
+    countdowns: structuredClone(defaults.settings.countdowns) };
+  const realNow = new Date(2026, 10, 29, 9);
+  const simulatedNow = new Date(2040, 0, 1);
+  settings.countdowns[0].target = '2045-06-07T09:00';
+  expect(getDisplayedCountdowns(settings, simulatedNow, realNow)[0].target.getFullYear()).toBe(2027);
+  settings.countdowns.push({ id: 'quiz', name: 'Quiz', target: '2040-01-02T09:00',
+    showCountdown: true, notify: false, popupSeconds: 10 });
+  settings.countdowns.push({ id: 'later', name: 'Later', target: '2041-01-02T09:00',
+    showCountdown: true, notify: false, popupSeconds: 10 });
+  expect(getDisplayedCountdowns(settings, simulatedNow, realNow).map(item => item.name)).toEqual(['Quiz', '高考倒计时']);
+  settings.countdowns[2].showCountdown = false;
+  expect(getDisplayedCountdowns(settings, simulatedNow, realNow).map(item => item.name)).toEqual(['高考倒计时', 'Later']);
+});
+
+it('中考按初三毕业年级推算，配置月日时刻生效，拒绝不存在的年日期', () => {
+  const now = new Date(2026, 10, 29, 9);
+  for (let grade = 1; grade <= 9; grade++) {
+    if (!isSchoolGrade(grade)) throw new Error('Invalid fixture grade');
+    const target = getExamTarget(grade, now, 'zhongkao', '2001-06-14T09:00');
+    expect([target.getFullYear(), target.getMonth() + 1, target.getDate()]).toEqual([2027 + 9 - grade, 6, 14]);
+  }
+  const target = getExamTarget(9, new Date(2027, 6, 20, 10, 30), 'zhongkao', '2001-07-20T10:30');
+  expect([target.getFullYear(), target.getMonth() + 1, target.getDate(), target.getHours(), target.getMinutes()])
+    .toEqual([2028, 7, 20, 10, 30]);
+  expect(() => getExamTarget(10, now, 'zhongkao', '2001-06-14T09:00')).toThrow('高中年级不适用');
+  for (const invalid of ['2001-02-29T09:00', '2001-02-30T09:00', '2001-06-14T24:00', 'bad']) {
+    expect(() => getExamTarget(9, now, 'zhongkao', invalid)).toThrow('考试月日或时间无效');
+  }
+});
+
+it('小学初中同时显示两种考试，高中仅高考，显示开关互不影响', () => {
+  const settings: AppSettings = { ...defaults.settings, grade: 7, theme: 'light',
+    weekParity: { referenceDate: '2026-09-07', referenceParity: 'odd' }, dayOverrides: [],
+    countdowns: structuredClone(defaults.settings.countdowns) };
+  const now = new Date(2026, 10, 29);
+  expect(getDisplayedCountdowns(settings, now, now).map(item => item.id)).toEqual(['zhongkao', 'gaokao']);
+  settings.grade = 1;
+  expect(getDisplayedCountdowns(settings, now, now)).toHaveLength(2);
+  settings.grade = 10;
+  expect(getDisplayedCountdowns(settings, now, now).map(item => item.id)).toEqual(['gaokao']);
+  settings.grade = 7;
+  settings.countdowns[0].showCountdown = false;
+  expect(getDisplayedCountdowns(settings, now, now).map(item => item.id)).toEqual(['zhongkao']);
+  settings.countdowns[1].showCountdown = false;
+  expect(getDisplayedCountdowns(settings, now, now)).toHaveLength(0);
+  settings.countdowns[0].showCountdown = true;
+  expect(getDisplayedCountdowns(settings, now, now).map(item => item.id)).toEqual(['gaokao']);
+});
 
 it('值日轮换不含起始日、跳过周日，长跨度与逐日计数相同', () => {
   for (let weekday = 1; weekday <= 7; weekday++) {
@@ -131,6 +202,17 @@ describe('单双周与临时调课', () => {
 
   it('默认识别本周日 00:00 为失效时间', () => {
     expect(getDefaultExpiry(new Date('2026-09-07T08:00:00'))).toBe('2026-09-13T00:00');
+    expect(getDefaultExpiry(new Date('2026-09-13T00:00:00'))).toBe('2026-09-20T00:00');
+  });
+
+  it('临时调课可以添加固定课表不存在的节次，并按时间排序', () => {
+    const override: TemporaryOverride = { id: 'extra', date: '2026-09-12', period: 8,
+      course: '实验', expiresAt: '2026-09-13T00:00', start: '14:00', end: '14:40' };
+    const result = lessons('2026-09-12', '08:00', [override]);
+    expect(result).toHaveLength(courses.saturday.length + 1);
+    expect(result.at(-1)).toMatchObject({ period: 8, course: '实验', source: 'override',
+      start: '14:00', end: '14:40' });
+    expect(getDismissal(result)).toEqual(new Date('2026-09-12T14:40:00'));
   });
 });
 
@@ -173,12 +255,13 @@ describe('值日与公告', () => {
   it('值日班长按上学日递增（周日不递增），40 个上学日后回到 1', () => {
     const settings = { ...dutySettings, monitorStartDate: '2026-09-07', monitorStartNumber: 1 };
     const at = new Date('2026-10-23T17:50:00');
-    expect(getDutyInfo('2026-09-07', at, settings).monitorNumber).toBe(1);
-    expect(getDutyInfo('2026-09-12', at, settings).monitorNumber).toBe(6);
-    expect(getDutyInfo('2026-09-13', at, settings).monitorNumber).toBe(6);
-    expect(getDutyInfo('2026-09-14', at, settings).monitorNumber).toBe(7);
-    expect(getDutyInfo('2026-10-22', at, settings).monitorNumber).toBe(40);
-    expect(getDutyInfo('2026-10-23', at, settings).monitorNumber).toBe(1);
+    const students = Array.from({ length: 40 }, (_, index) => ({ id: index + 1, name: `学生${index + 1}` }));
+    expect(getDutyInfo('2026-09-07', at, settings, students).monitorNumber).toBe(1);
+    expect(getDutyInfo('2026-09-12', at, settings, students).monitorNumber).toBe(6);
+    expect(getDutyInfo('2026-09-13', at, settings, students).monitorNumber).toBe(6);
+    expect(getDutyInfo('2026-09-14', at, settings, students).monitorNumber).toBe(7);
+    expect(getDutyInfo('2026-10-22', at, settings, students).monitorNumber).toBe(40);
+    expect(getDutyInfo('2026-10-23', at, settings, students).monitorNumber).toBe(1);
   });
 
   it('班级信息栏全天可见，值日时段单独标记，名单按日轮换', () => {
@@ -193,7 +276,7 @@ describe('值日与公告', () => {
   });
 
   it('未填写轮换名单时按 40 人名单自动轮换并自动读取姓名', () => {
-    const names = Array.from({ length: 40 }, (_, index) => `学生${index + 1}`);
+    const names = Array.from({ length: 40 }, (_, index) => ({ id: index + 1, name: `学生${index + 1}` }));
     const info = getDutyInfo('2026-09-01', new Date('2026-09-01T10:00:00'), { ...dutySettings, rotationList: '' }, names);
     expect(info.monitorName).toBe('1号 学生1');
     expect(info.students).toEqual(['1号 学生1', '2号 学生2']);
@@ -201,7 +284,7 @@ describe('值日与公告', () => {
 
   it('周日不递增值日班长，周一继续按上学日递增', () => {
     const settings = { ...dutySettings, monitorStartDate: '2026-09-04', monitorStartNumber: 1, rotationStartDate: '2026-09-04', rotationList: '' };
-    const names = Array.from({ length: 40 }, (_, index) => `学生${index + 1}`);
+    const names = Array.from({ length: 40 }, (_, index) => ({ id: index + 1, name: `学生${index + 1}` }));
     // 2026-09-04 为周五，次日为周六，再下一日为周日。
     expect(getDutyInfo('2026-09-04', new Date('2026-09-04T10:00:00'), settings, names).monitorNumber).toBe(1);
     expect(getDutyInfo('2026-09-05', new Date('2026-09-05T10:00:00'), settings, names).monitorNumber).toBe(2);
@@ -217,5 +300,23 @@ describe('值日与公告', () => {
     ];
     expect(getActiveAnnouncements(announcements, new Date('2026-09-01T09:00:00')).map((item) => item.id)).toEqual(['b', 'a']);
     expect(getActiveAnnouncements(announcements, new Date('2026-09-02T09:00:00'))).toEqual([]);
+  });
+
+  it('值日按实际学号轮换，跳过删除的学号，空名单不产生虚构班长', () => {
+    const settings = { ...dutySettings, rotationList: '', monitorStartDate: '2026-09-04',
+      rotationStartDate: '2026-09-04', monitorStartNumber: 3 };
+    const students = [{ id: 101, name: '同名' }, { id: 2, name: '同名' }, { id: 7, name: 'C' }];
+    const at = new Date('2026-09-04T17:50');
+    expect(getDutyInfo('2026-09-04', at, settings, students)).toMatchObject({
+      monitorNumber: 7, monitorName: '7号 C', students: ['2号 同名', '7号 C'],
+    });
+    expect(getDutyInfo('2026-09-05', at, settings, students).monitorNumber).toBe(101);
+    expect(getDutyInfo('2026-09-06', at, settings, students).monitorNumber).toBe(101);
+    expect(getDutyInfo('2026-09-07', at, settings, students).monitorNumber).toBe(2);
+    expect(getDutyInfo('2026-09-04', at, { ...settings, monitorStartNumber: 999 }, students).monitorNumber).toBe(2);
+    expect(getDutyInfo('2026-09-04', at, settings, [])).toMatchObject({
+      monitorNumber: 0, monitorName: '未配置学生名单', students: [],
+    });
+    expect(getDutyInfo('2026-09-04', at, { ...settings, roster: 'A、B、C' }, students).monitorName).toBe('7号 B');
   });
 });

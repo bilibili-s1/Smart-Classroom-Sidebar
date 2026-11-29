@@ -5,38 +5,43 @@ const GROUP_IDS = Array.from({ length: 8 }, (_, index) => index + 1);
 
 function validateStudents(data) {
   if (!data || !Array.isArray(data.students)) return '学生名单格式无效';
-  if (data.students.length !== 40) return `学生人数必须为 40，当前为 ${data.students.length}`;
-  for (let index = 0; index < 40; index += 1) {
-    const student = data.students[index];
-    if (!student || student.id !== index + 1) return `学号不连续：第 ${index + 1} 位应为学号 ${index + 1}`;
-    if (!String(student.name || '').trim()) return `学号 ${index + 1} 缺少姓名`;
+  const ids = new Set();
+  for (const student of data.students) {
+    if (!student || !Number.isSafeInteger(student.id) || student.id <= 0) return '学号必须为正整数';
+    if (ids.has(student.id)) return `学号 ${student.id} 重复，请使用唯一学号`;
+    ids.add(student.id);
+    if (typeof student.name !== 'string' || !student.name.trim()) return `学号 ${student.id} 缺少姓名`;
+    if (!['', 'male', 'female'].includes(student.gender)) return `学号 ${student.id} 的性别无效`;
   }
-  const names = data.students.map((item) => item.name.trim());
-  if (new Set(names).size !== names.length) return '学生姓名存在重复，请核对名单';
   return '';
 }
 
-function normalizePool(pool) {
-  const values = Array.isArray(pool) ? pool : STUDENT_IDS;
-  return STUDENT_IDS.filter((id) => values.includes(id));
+function normalizePool(pool, studentIds) {
+  const values = new Set(Array.isArray(pool) ? pool : studentIds);
+  return studentIds.filter((id) => values.has(id));
 }
 
-function createDefaultProfile() {
+function createDefaultProfile(studentIds = STUDENT_IDS) {
   return {
     version: 1,
     binding: null,
     storage: 'local',
     location: '',
-    pool: [...STUDENT_IDS],
+    pool: [...studentIds],
+    rosterIds: [...studentIds],
     drawn: [],
     settings: { excludeDrawn: true, allowRepeat: false },
     history: [],
   };
 }
 
-function normalizeProfile(raw) {
-  const defaults = createDefaultProfile();
+function normalizeProfile(raw, studentIds = Array.isArray(raw?.rosterIds) ? raw.rosterIds : STUDENT_IDS) {
+  const ids = [...new Set(studentIds)].filter(id => Number.isSafeInteger(id) && id > 0).sort((a, b) => a - b);
+  const allowedIds = new Set(ids);
+  const defaults = createDefaultProfile(ids);
   if (!raw || typeof raw !== 'object') return defaults;
+  const previousIds = Array.isArray(raw.rosterIds) ? raw.rosterIds : STUDENT_IDS;
+  const rosterChanged = JSON.stringify(previousIds) !== JSON.stringify(ids);
   const history = Array.isArray(raw.history) ? raw.history.filter((entry) => entry && (entry.kind === 'students' || entry.kind === 'groups')).slice(0, 100).map((entry) => ({
     id: String(entry.id || crypto.randomUUID()),
     at: String(entry.at || new Date().toISOString()),
@@ -52,8 +57,8 @@ function normalizeProfile(raw) {
     } : null,
     storage: raw.storage === 'usb' ? 'usb' : 'local',
     location: String(raw.location || ''),
-    pool: normalizePool(raw.pool),
-    drawn: Array.isArray(raw.drawn) ? raw.drawn.filter((id) => STUDENT_IDS.includes(id)) : [],
+    pool: rosterChanged ? [...ids] : normalizePool(raw.pool, ids),
+    drawn: !rosterChanged && Array.isArray(raw.drawn) ? raw.drawn.filter((id) => allowedIds.has(id)) : [],
     settings: {
       excludeDrawn: raw.settings?.excludeDrawn !== false,
       allowRepeat: raw.settings?.allowRepeat === true,
@@ -80,7 +85,8 @@ function sampleWithReplacement(values, count, rng = Math.random) {
 }
 
 function drawStudents(profile, allStudents, count, filter = 'all', rng = Math.random) {
-  const current = normalizeProfile(profile);
+  if (!allStudents.length) return { error: '学生名单为空，请先在名单设置中添加学生' };
+  const current = normalizeProfile(profile, allStudents.map(student => student.id));
   const studentMap = new Map(allStudents.map((student) => [student.id, student]));
   let eligible = current.pool.filter((id) => {
     const student = studentMap.get(id);
@@ -89,12 +95,13 @@ function drawStudents(profile, allStudents, count, filter = 'all', rng = Math.ra
     return true;
   });
   if (current.settings.excludeDrawn && !current.settings.allowRepeat) {
-    eligible = eligible.filter((id) => !current.drawn.includes(id));
+    const drawn = new Set(current.drawn);
+    eligible = eligible.filter((id) => !drawn.has(id));
   }
   if (!eligible.length) {
     return { error: filter === 'all' ? '参与抽签的人选已全部抽完，可一键重置已抽记录' : '当前性别暂无可抽取人选，请先补充性别或换用全部人选' };
   }
-  const requested = Math.max(1, Math.min(40, Math.trunc(Number(count)) || 1));
+  const requested = Math.max(1, Math.min(allStudents.length, Math.trunc(Number(count)) || 1));
   const selectedIds = current.settings.allowRepeat
     ? sampleWithReplacement(eligible, requested, rng)
     : sampleUnique(eligible, Math.min(requested, eligible.length), rng);
@@ -117,7 +124,7 @@ function drawGroups(profile, count, rng = Math.random) {
 
 function updatePool(profile, pool) {
   const current = normalizeProfile(profile);
-  return { ...current, pool: normalizePool(pool) };
+  return { ...current, pool: normalizePool(pool, current.rosterIds) };
 }
 
 function updateSettings(profile, settings) {

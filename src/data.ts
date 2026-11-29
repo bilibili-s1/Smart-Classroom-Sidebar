@@ -1,4 +1,5 @@
 import type { AppSettings, CourseData, CourseValue } from './types';
+import { getClassDisplayName } from './engine';
 
 export function getEffectiveCourseData(base: CourseData, settings: AppSettings): CourseData {
   const weekdays = Object.fromEntries(Object.entries(base.weekdays).map(([day, values]) => [day, [...values]]));
@@ -10,7 +11,8 @@ export function getEffectiveCourseData(base: CourseData, settings: AppSettings):
   const saturday = settings.saturdayCourses?.length
     ? settings.saturdayCourses.map((item) => ({ ...item }))
     : base.saturday.map((item) => ({ ...item }));
-  return { ...base, weekdays, saturday, courseDetails: settings.courseDetails || base.courseDetails };
+  return { ...base, school: settings.schoolName, className: getClassDisplayName(settings),
+    weekdays, saturday, courseDetails: settings.courseDetails || base.courseDetails };
 }
 
 export function getFixedCourseValue(courses: CourseData, day: number, period: number): CourseValue {

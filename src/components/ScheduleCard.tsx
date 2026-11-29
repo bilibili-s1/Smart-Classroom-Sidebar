@@ -10,11 +10,13 @@ import {
   getWeekParity,
   mondayOf,
   addDays,
+  getDisplayedCountdowns,
 } from '../engine';
 import type { AppSettings, CourseData, CourseOccurrence, TemporaryOverride, TimetableData } from '../types';
 
 interface Props {
   now: Date;
+  realNow: Date;
   timetable: TimetableData;
   courses: CourseData;
   settings: AppSettings;
@@ -24,18 +26,14 @@ interface Props {
   onOpenCourse: (course: CourseOccurrence) => void;
 }
 
-export function ScheduleCard({ now, timetable, courses, settings, overrides, view, onViewChange, onOpenCourse }: Props) {
+export function ScheduleCard({ now, realNow, timetable, courses, settings, overrides, view, onViewChange, onOpenCourse }: Props) {
   const today = dateKey(now);
   const parity = getWeekParity(today, settings.weekParity);
   const dayCourses = getCoursesForDate(today, timetable, courses, settings.weekParity, overrides, now, settings.dayOverrides);
   const statuses = getCourseStatuses(dayCourses, now);
   const hasCurrent = Object.values(statuses).some((status) => status === 'current');
   const dismissal = getDismissal(dayCourses);
-  const countdown = (settings.countdowns || [])
-    .filter((item) => item.showCountdown && new Date(item.target).getTime() > now.getTime())
-    .sort((a, b) => new Date(a.target).getTime() - new Date(b.target).getTime())[0]
-    || { id: 'gaokao', name: '高考', target: settings.gaokaoTarget };
-  const gaokao = new Date(countdown.target);
+  const countdowns = getDisplayedCountdowns(settings, now, realNow);
 
   function countdownText(course: CourseOccurrence): string {
     const status = statuses[course.id];
@@ -89,7 +87,7 @@ export function ScheduleCard({ now, timetable, courses, settings, overrides, vie
           {now.getDay() === 6 && <div className="saturday-lunch">午餐、通风 {timetable.saturdayLunch.start} - {timetable.saturdayLunch.end} · 按作息表保留</div>}
           <footer className="schedule-footer">
             <div><TimerReset size={20} /><span>距放学</span><strong>{dismissal && dismissal > now ? formatDuration(dismissal.getTime() - now.getTime()) : '今日已放学'}</strong></div>
-            <div><GraduationCap size={20} /><span>距 {countdown.name}</span><strong>{gaokao > now ? formatDuration(gaokao.getTime() - now.getTime(), false) : '已到目标时间'}</strong></div>
+            {countdowns.map(countdown => <div key={countdown.id} data-countdown-id={countdown.id}><GraduationCap size={20} /><span>{countdown.name}</span><strong>{formatDuration(countdown.remaining, false)}</strong></div>)}
           </footer>
         </>
       ) : (
@@ -99,7 +97,7 @@ export function ScheduleCard({ now, timetable, courses, settings, overrides, vie
   );
 }
 
-interface WeekViewProps extends Omit<Props, 'view' | 'onViewChange'> {}
+interface WeekViewProps extends Omit<Props, 'view' | 'onViewChange' | 'realNow'> {}
 
 function WeekView({ now, timetable, courses, settings, overrides, onOpenCourse }: WeekViewProps) {
   const monday = mondayOf(now);

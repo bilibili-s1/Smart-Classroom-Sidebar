@@ -76,7 +76,28 @@ function isValidStore(store) {
   return Boolean(store && store.settings && store.layout && Array.isArray(store.overrides) && Array.isArray(store.announcements) && store.password?.salt && store.password?.hash);
 }
 
-const CURRENT_STORE_VERSION = 3;
+const CURRENT_STORE_VERSION = 5;
+
+function validateClassroomSettings(settings) {
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return '学校和班级设置格式无效';
+  if (settings.grade !== undefined && (!Number.isInteger(settings.grade) || settings.grade < 1 || settings.grade > 12)) {
+    return '请选择一年级至高三之间的年级';
+  }
+  for (const [field, label] of [['schoolName', '学校全称'], ['schoolShortName', '侧边栏简称'], ['classNumber', '班级']]) {
+    if (settings[field] !== undefined && (typeof settings[field] !== 'string' || !settings[field].trim())) {
+      return `请填写${label}`;
+    }
+    for (const item of settings.countdowns || []) {
+      if (item.id !== 'gaokao' && item.id !== 'zhongkao') continue;
+      const value = item.target;
+      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return '请填写有效的考试月日和时间';
+      const date = new Date(`2001-${value.slice(5)}`);
+      const local = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+      if (local !== `2001-${value.slice(5)}`) return '考试日期须每年有效，不支持2月29日或不存在的日期';
+    }
+  }
+  return null;
+}
 
 function normalizeUsbKeys(keys) {
   return (Array.isArray(keys) ? keys : []).map((key) => ({
@@ -161,6 +182,15 @@ function migrateStore(saved, defaults) {
   store.settings.usbKeys = normalizeUsbKeys(store.settings.usbKeys);
   store.settings.studentGenders = store.settings.studentGenders || {};
   store.settings.courseColors = store.settings.courseColors || {};
+  if (!Number.isInteger(store.settings.grade) || store.settings.grade < 1 || store.settings.grade > 12) {
+    store.settings.grade = 7;
+    notes.push('已补齐或修复班级年级，默认初一，请在“班级设置”中确认');
+  }
+  if (typeof store.settings.classNumber !== 'string' || !store.settings.classNumber.trim()) {
+    store.settings.classNumber = '1';
+    notes.push('已补齐或修复班级编号，默认 1 班，请在“班级设置”中确认');
+  }
+  store.settings.classNumber = store.settings.classNumber.trim();
 
   // v1 -> v2：加入可配置作息时间与两节晚自习。
   if (fromVersion < 2) {
@@ -190,6 +220,36 @@ function migrateStore(saved, defaults) {
     notes.push('已加入锁屏定时解锁规则，默认关闭');
   }
 
+  if (fromVersion < 4) {
+    notes.push('已新增学校和班级设置；高考时间改为按年级和系统时间自动计算，每年 6 月 7 日');
+  }
+  if (fromVersion < 5) {
+    const list = Array.isArray(store.settings.countdowns) ? store.settings.countdowns.map(item => ({ ...item })) : [];
+    const gaokao = list.find(item => item.id === 'gaokao');
+    if (gaokao) {
+      gaokao.name = '高考倒计时';
+      gaokao.target = '2001-06-07T09:00';
+    }
+    store.settings.countdowns = list;
+    notes.push('班级设置已合并到学校设置；新增中考倒计时，考试月日和时间可配置，年份按年级自动计算');
+  }
+  const countdowns = Array.isArray(store.settings.countdowns) ? [...store.settings.countdowns] : [];
+  if (!countdowns.some(item => item.id === 'gaokao')) {
+    countdowns.push({ id: 'gaokao', name: '高考倒计时', target: '2001-06-07T09:00', showCountdown: false, notify: false, popupSeconds: 10 });
+    notes.push('已补齐高考倒计时配置，默认不显示，请在“定时设置”中确认');
+  }
+  if (!countdowns.some(item => item.id === 'zhongkao')) {
+    countdowns.push({ id: 'zhongkao', name: '中考倒计时', target: '2001-06-14T09:00', showCountdown: true, notify: false, popupSeconds: 10 });
+    notes.push('已补齐中考倒计时配置，默认6月14日，请在“定时设置”中确认');
+  }
+  store.settings.countdowns = countdowns.map(item => {
+    if ((item.id === 'gaokao' || item.id === 'zhongkao') && validateClassroomSettings({ countdowns: [item] })) {
+      notes.push(`${item.id === 'gaokao' ? '高考' : '中考'}月日或时间无效，已恢复默认，请在“定时设置”中确认`);
+      return { ...item, target: item.id === 'gaokao' ? '2001-06-07T09:00' : '2001-06-14T09:00' };
+    }
+    return item;
+  });
+
   if (!Array.isArray(store.overrides)) store.overrides = [];
   if (!Array.isArray(store.announcements)) store.announcements = [];
   if (!store.layout?.cards) store.layout = store.layout || {};
@@ -209,6 +269,7 @@ module.exports = {
   normalizeDriveLetter,
   isAllowedDrive,
   validateUsbKey,
+  validateClassroomSettings,
   findMatchingUsb,
   createPassword,
   verifyPassword,

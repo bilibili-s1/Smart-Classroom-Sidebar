@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, screen, globalShortcut, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, screen, globalShortcut, Tray, Menu, nativeImage, powerMonitor } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { execFile, spawn } = require('node:child_process');
@@ -6,6 +6,7 @@ const {
   createPassword,
   verifyPassword,
   validateUsbKey,
+  validateClassroomSettings,
   normalizeDriveLetter,
   findMatchingUsb,
   usbKeyMatchesDrive,
@@ -31,7 +32,13 @@ const {
 } = require('./lottery-core.cjs');
 
 const testMode = process.env.CLASSROOM_SIDEBAR_TEST === '1';
-const nativeMouse = !testMode || process.env.CLASSROOM_SIDEBAR_TEST_NATIVE_MOUSE === '1';
+// Win32 already hit-tests the alpha channel of the transparent overlay.
+// WS_EX_TRANSPARENT would make even its visible controls miss the first click.
+const alphaHitTest = process.platform === 'win32' && !testMode;
+// Transparent topmost windows can retain a stale GPU surface across hide/show
+// and activation changes even while Chromium is still dispatching clicks.
+if (alphaHitTest) app.disableHardwareAcceleration();
+const nativeMouse = !alphaHitTest && (!testMode || process.env.CLASSROOM_SIDEBAR_TEST_NATIVE_MOUSE === '1');
 const projectRoot = path.join(__dirname, '..');
 const dataDirectory = process.env.CLASSROOM_SIDEBAR_DATA_DIR
   ? path.resolve(process.env.CLASSROOM_SIDEBAR_DATA_DIR)
@@ -136,21 +143,26 @@ function touchAuth() {
 }
 
 function effectiveStudents() {
+  if (studentError) return [];
   const genders = store?.settings?.studentGenders || {};
-  return (studentsData?.students || []).map((student) => ({
+  const configured = store?.settings?.students;
+  return (configured ?? studentsData?.students ?? []).map((student) => ({
     ...student,
-    gender: ['male', 'female'].includes(genders[String(student.id)]) ? genders[String(student.id)] : '',
-  }));
+    name: student.name.trim(),
+    gender: configured ? student.gender
+      : genders[String(student.id)] ?? student.gender,
+  })).sort((a, b) => a.id - b.id);
 }
 
 function showMainWindow() {
   if (locked) return;
   if (!mainWindow || mainWindow.isDestroyed()) createWindow();
-  mainWindow.show();
+  if (alphaHitTest) mainWindow.showInactive();
+  else mainWindow.show();
   mainWindow.setAlwaysOnTop(true, 'screen-saver');
-  mainWindow.focus();
-  ignoreMouseEnabled = true;
-  if (!testMode) mainWindow.setIgnoreMouseEvents(true, { forward: true });
+  if (!alphaHitTest) mainWindow.focus();
+  ignoreMouseEnabled = !alphaHitTest;
+  if (nativeMouse) mainWindow.setIgnoreMouseEvents(true, { forward: true });
 }
 
 function hideMainToTray() {
@@ -164,6 +176,15 @@ function hideMainToTray() {
       iconType: 'info',
     });
   }
+}
+
+function recoverMainWindowInput() {
+  if (!alphaHitTest || quitting || locked || !mainWindow || mainWindow.isDestroyed()
+    || !mainWindow.isVisible() || !mainWindow.isEnabled()) return;
+  const focused = mainWindow.isFocused();
+  mainWindow.hide();
+  showMainWindow();
+  if (focused) mainWindow.focus();
 }
 
 function refreshTrayMenu() {
@@ -220,6 +241,7 @@ function initializeData() {
   migrationNotes = migrated.notes;
   store.settings.courseDetails = deepMerge(courses.courseDetails, store.settings.courseDetails || {});
   store.settings.studentGenders = store.settings.studentGenders || {};
+  if (store.settings.students !== undefined) studentError = validateStudents({ students: store.settings.students });
   store.settings.usbKeys = normalizeUsbKeys(store.settings.usbKeys);
   if (!store.password?.salt || !store.password?.hash) store.password = createPassword('123456');
   const before = store.overrides.length;
@@ -347,9 +369,10 @@ function lotteryUsbPath(driveLetter) {
 
 function loadDefaultLottery() {
   activeLotteryKey = 'local';
+  const ids = effectiveStudents().map(student => student.id);
   lotteryProfile = fs.existsSync(localLotteryPath)
-    ? { ...normalizeProfile(readJson(localLotteryPath)), storage: 'local', binding: null, location: localLotteryPath }
-    : { ...createDefaultProfile(), location: localLotteryPath };
+    ? { ...normalizeProfile(readJson(localLotteryPath), ids), storage: 'local', binding: null, location: localLotteryPath }
+    : { ...createDefaultProfile(ids), location: localLotteryPath };
   persistLottery();
 }
 
@@ -377,6 +400,14 @@ function persistLottery() {
 
 function broadcastLottery() {
   sendToWindows('lottery:changed', lotteryProfile);
+}
+
+function syncLotteryRoster() {
+  const ids = effectiveStudents().map(student => student.id);
+  if (JSON.stringify(lotteryProfile.rosterIds) === JSON.stringify(ids)) return;
+  lotteryProfile = normalizeProfile(lotteryProfile, ids);
+  persistLottery();
+  broadcastLottery();
 }
 
 function matchingLotteryDrive() {
@@ -409,14 +440,14 @@ function syncLotteryWithUsb() {
   for (const candidate of [usbPath, cachePath]) {
     try {
       if (fs.existsSync(candidate)) {
-        loaded = normalizeProfile(readJson(candidate));
+        loaded = normalizeProfile(readJson(candidate), effectiveStudents().map(student => student.id));
         break;
       }
     } catch {
       // Try the next backup location.
     }
   }
-  lotteryProfile = loaded || createDefaultProfile();
+  lotteryProfile = loaded || createDefaultProfile(effectiveStudents().map(student => student.id));
   lotteryProfile = { ...lotteryProfile, storage: 'usb', binding, location: usbPath };
   persistLottery();
   broadcastLottery();
@@ -761,6 +792,7 @@ function registerIpc() {
     auth,
     dataPath: dataDirectory,
     platform: process.platform,
+    alphaHitTest,
     testMode,
     lottery: lotteryProfile,
     lock: getLockStatus(),
@@ -784,33 +816,52 @@ function registerIpc() {
   ipcMain.handle('settings:update', (_event, settings) => {
     try {
       requireUnlocked();
+      const classroomError = validateClassroomSettings(settings);
+      if (classroomError) return { ok: false, error: classroomError };
+      if (settings.students !== undefined) {
+        const error = validateStudents({ students: settings.students });
+        if (error) return { ok: false, error };
+      }
       for (const key of settings.usbKeys || []) {
         const error = validateUsbKey(key);
         if (error) return { ok: false, error };
       }
-      store.settings = deepMerge(store.settings, settings);
-      store.settings.usbKeys = (settings.usbKeys || []).map((key) => ({
+      const nextSettings = deepMerge(store.settings, settings);
+      for (const field of ['schoolName', 'schoolShortName', 'classNumber']) {
+        nextSettings[field] = nextSettings[field].trim();
+      }
+      nextSettings.usbKeys = (settings.usbKeys || []).map((key) => ({
         ...key,
         driveLetter: normalizeDriveLetter(key.driveLetter),
         serialNumber: String(key.serialNumber || '').trim(),
       }));
-      store.settings.studentGenders = Object.fromEntries(Object.entries(settings.studentGenders || {})
-        .filter(([id, gender]) => Number(id) >= 1 && Number(id) <= 40 && ['male', 'female', ''].includes(gender)));
-      store.settings.lockBackground = String(settings.lockBackground || '').slice(0, 500);
-      store.settings.periodTimes = normalizePeriodTimes(settings.periodTimes, store.settings.periodTimes);
-      store.settings.countdowns = normalizeCountdowns(settings.countdowns, store.settings.countdowns);
-      store.settings.reminders = normalizeReminders(settings.reminders, store.settings.reminders);
-      store.settings.saturdayCourses = normalizeSaturdayCourses(settings.saturdayCourses, store.settings.saturdayCourses);
-      store.settings.lockOptions = {
+      if (nextSettings.students !== undefined) {
+        nextSettings.students = nextSettings.students.map(student => ({
+          id: student.id, name: student.name.trim(), gender: student.gender,
+        })).sort((a, b) => a.id - b.id);
+      }
+      const ids = new Set((nextSettings.students ?? studentsData.students).map(student => student.id));
+      nextSettings.studentGenders = Object.fromEntries(Object.entries(settings.studentGenders || {})
+        .filter(([id, gender]) => ids.has(Number(id)) && ['male', 'female', ''].includes(gender)));
+      nextSettings.lockBackground = String(settings.lockBackground || '').slice(0, 500);
+      nextSettings.periodTimes = normalizePeriodTimes(settings.periodTimes, nextSettings.periodTimes);
+      nextSettings.countdowns = normalizeCountdowns(settings.countdowns, nextSettings.countdowns);
+      nextSettings.reminders = normalizeReminders(settings.reminders, nextSettings.reminders);
+      nextSettings.saturdayCourses = normalizeSaturdayCourses(settings.saturdayCourses, nextSettings.saturdayCourses);
+      nextSettings.lockOptions = {
         ...defaults.settings.lockOptions,
         ...(settings.lockOptions || {}),
         autoUnlockMinutes: Math.max(0, Math.min(1440, Number(settings.lockOptions?.autoUnlockMinutes) || 0)),
         autoUnlockAt: String(settings.lockOptions?.autoUnlockAt || '').slice(0, 32),
       };
-      saveStore();
+      const nextStore = { ...store, settings: nextSettings };
+      writeJsonAtomic(storePath, nextStore);
+      store = nextStore;
+      if (store.settings.students !== undefined) studentError = '';
       touchAuth();
       syncLotteryWithUsb();
-      return { ok: true };
+      syncLotteryRoster();
+      return lotteryWriteWarning ? { ok: true, warning: lotteryWriteWarning } : { ok: true };
     } catch (error) {
       return { ok: false, error: error.message };
     }
@@ -882,20 +933,29 @@ function registerIpc() {
       if (result.canceled || !result.filePaths[0]) return { ok: false, canceled: true };
       const restored = readJson(result.filePaths[0]);
       if (!isValidStore(restored)) return { ok: false, error: '备份文件格式无效' };
+      if (restored.settings.students !== undefined) {
+        const error = validateStudents({ students: restored.settings.students });
+        if (error) return { ok: false, error };
+      }
       const lotteryBackup = restored.lotteryBackup;
       delete restored.lotteryBackup;
       delete restored.exportedAt;
       const restoredResult = migrateStore(restored, defaults);
-      store = restoredResult.store;
+      const nextStore = restoredResult.store;
+      nextStore.settings.courseDetails = deepMerge(courses.courseDetails, nextStore.settings.courseDetails || {});
+      writeJsonAtomic(storePath, nextStore);
+      store = nextStore;
       migrationNotes = [...migrationNotes, ...restoredResult.notes];
-      store.settings.courseDetails = deepMerge(courses.courseDetails, store.settings.courseDetails || {});
-      saveStore();
+      studentError = store.settings.students !== undefined
+        ? '' : validateStudents(studentsData);
       if (lotteryBackup) {
-        lotteryProfile = { ...normalizeProfile(lotteryBackup), storage: 'local', binding: null, location: localLotteryPath };
+        lotteryProfile = { ...normalizeProfile(lotteryBackup, effectiveStudents().map(student => student.id)),
+          storage: 'local', binding: null, location: localLotteryPath };
         activeLotteryKey = 'local';
         persistLottery();
         broadcastLottery();
       }
+      syncLotteryRoster();
       setAuth({ unlocked: false, source: 'none' });
       return { ok: true, store };
     } catch (error) {
@@ -907,6 +967,7 @@ function registerIpc() {
   ipcMain.handle('window:show-sidebar', () => showMainWindow());
 
   ipcMain.handle('window:ignore-mouse', (_event, ignore) => {
+    if (alphaHitTest) return;
     if (ignoreMouseEnabled === Boolean(ignore)) return;
     ignoreMouseEnabled = Boolean(ignore);
     if (nativeMouse && mainWindow && !mainWindow.isDestroyed()) {
@@ -916,11 +977,13 @@ function registerIpc() {
   ipcMain.handle('window:get-ignore-mouse', () => ignoreMouseEnabled);
   ipcMain.handle('window:set-focusable', (_event, focusable) => {
     if (testMode || !mainWindow || mainWindow.isDestroyed()) return;
-    // 悬浮层默认不可聚焦，避免点击抽签球时把 PPT 等前台窗口切走。
-    mainWindow.setFocusable(Boolean(focusable));
+    // WS_EX_NOACTIVATE can swallow every mouse-down after Windows resume.
+    // Keep native alpha-hit-tested windows focusable even outside modal dialogs.
+    const nativeFocusable = alphaHitTest || Boolean(focusable);
+    if (mainWindow.isFocusable() !== nativeFocusable) mainWindow.setFocusable(nativeFocusable);
     // On Windows setFocusable(true) also calls SetSkipTaskbar(false).
-    if (process.platform === 'win32' && focusable) mainWindow.setSkipTaskbar(true);
-    if (focusable) mainWindow.focus();
+    if (process.platform === 'win32' && nativeFocusable) mainWindow.setSkipTaskbar(true);
+    if (focusable && !mainWindow.isFocused()) mainWindow.focus();
   });
   ipcMain.handle('app:migration-notes', () => migrationNotes);
 
@@ -1044,7 +1107,7 @@ function createWindow() {
   }
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
-    if (!testMode) {
+    if (nativeMouse) {
       ignoreMouseEnabled = true;
       mainWindow.setIgnoreMouseEvents(true, { forward: true });
     }
@@ -1066,6 +1129,8 @@ app.whenReady().then(async () => {
   registerIpc();
   createWindow();
   createTray();
+  powerMonitor.on('resume', recoverMainWindowInput);
+  powerMonitor.on('unlock-screen', recoverMainWindowInput);
   startUsbWatcher();
   await refreshUsb();
   usbPollTimer = setInterval(() => { void refreshUsb(); }, 2500);
@@ -1080,6 +1145,8 @@ app.on('window-all-closed', () => {
 });
 app.on('before-quit', () => {
   quitting = true;
+  powerMonitor.removeListener('resume', recoverMainWindowInput);
+  powerMonitor.removeListener('unlock-screen', recoverMainWindowInput);
   clearInterval(usbPollTimer);
   clearInterval(lockAutoUnlockTimer);
   clearInterval(lockTopmostTimer);

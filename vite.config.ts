@@ -30,7 +30,7 @@ export default defineConfig({
       include: ['src/**/*.{js,jsx,ts,tsx}', 'electron/**/*.{js,cjs,mjs,ts}'],
       exclude: ['**/*.test.*', '**/*.d.ts'],
       reporter: ['text', 'html', 'json-summary'],
-      thresholds: { lines: 90 },
+      thresholds: { lines: 99.1 },
     },
   },
 });

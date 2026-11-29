@@ -2,6 +2,8 @@
   "settings": {
     "schoolName": "无锡市第一中学",
     "schoolShortName": "无锡一中",
+    "grade": 7,
+    "classNumber": "1",
     "badgeText": "校徽",
     "gaokaoTarget": "2032-06-07T09:00",
     "weekParity": { "referenceDate": "2026-09-07", "referenceParity": "odd" },
@@ -72,7 +74,8 @@
       { "period": 7, "course": "英语", "start": "13:00", "end": "13:40" }
     ],
     "countdowns": [
-      { "id": "gaokao", "name": "高考", "target": "2032-06-07T09:00", "showCountdown": true, "notify": false, "popupSeconds": 10 }
+      { "id": "gaokao", "name": "高考倒计时", "target": "2001-06-07T09:00", "showCountdown": true, "notify": false, "popupSeconds": 10 },
+      { "id": "zhongkao", "name": "中考倒计时", "target": "2001-06-14T09:00", "showCountdown": true, "notify": false, "popupSeconds": 10 }
     ],
     "reminders": [
       { "id": "hygiene", "time": "12:20", "text": "检查地面卫生", "enabled": true },

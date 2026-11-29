@@ -110,7 +110,7 @@ test('旧版本配置升级后保留原有数据并补齐新增字段', () => {
   assert.equal(result.store.announcements.length, 1);
   assert.equal(result.store.settings.periodTimes['12'].end, '19:50');
   assert.equal(result.store.settings.preparationBellMinutes, 2);
-  assert.equal(result.store.settings.countdowns[0].target, '2031-06-07T09:00');
+  assert.equal(result.store.settings.countdowns[0].target, '2001-06-07T09:00');
   assert.equal(result.store.settings.reminders.length, 1);
   assert.ok(result.notes.length > 0);
   assert.equal(result.store.settings.usbKeys[0].driveLetter, 'E:');
@@ -129,4 +129,21 @@ test('节次时间、倒计时与提醒的非法输入被丢弃', () => {
   const reminders = normalizeReminders([{ id: 'r', time: '17:56', text: '看班老师', enabled: true }, { id: 's', time: '99:99', text: '错误时间' }]);
   assert.equal(reminders.length, 1);
   assert.equal(reminders[0].time, '17:56');
+});
+
+test('当前配置缺少高考或考试日期非法时修复目标并保留显示偏好', () => {
+  const defaults = require('../data/app-defaults.json');
+  const saved = { ...defaults, version: CURRENT_STORE_VERSION, settings: {
+    ...defaults.settings, countdowns: [
+      { id: 'zhongkao', name: '中考倒计时', target: '2001-02-29T09:00',
+        showCountdown: false, notify: true, popupSeconds: 20 },
+    ],
+  } };
+  const result = migrateStore(saved, defaults);
+  assert.deepEqual(result.store.settings.countdowns.find(item => item.id === 'zhongkao'),
+    { ...saved.settings.countdowns[0], target: '2001-06-14T09:00' });
+  assert.equal(result.store.settings.countdowns.find(item => item.id === 'gaokao').showCountdown, false);
+  assert.ok(result.notes.some(note => note.includes('高考倒计时')));
+  assert.ok(result.notes.some(note => note.includes('中考月日或时间无效')));
+  assert.equal(saved.settings.countdowns[0].target, '2001-02-29T09:00');
 });

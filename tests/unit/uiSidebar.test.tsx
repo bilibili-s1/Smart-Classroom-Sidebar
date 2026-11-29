@@ -124,3 +124,60 @@ it('presents the bootstrap failure instead of enabling controls', async () => {
   expect(el('.fatal-error').textContent).toContain('Cannot read classroom data');
   expect(document.querySelector('.sidebar')).toBeNull();
 });
+
+it('routes sampled pointers without interrupting a captured drag and releases routing after cancellation', async ({ onTestFinished }) => {
+  const data = fixture();
+  data.store.layout.cards.schedule.detached = true;
+  const { api, pointerSample } = bridge(data);
+  await render();
+  const handle = el('.schedule-card .can-drag');
+  const previous = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+  const hitTest = vi.fn().mockReturnValue(byId('sidebar'));
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: hitTest });
+  onTestFinished(() => {
+    if (previous) Object.defineProperty(document, 'elementFromPoint', previous);
+    else Reflect.deleteProperty(document, 'elementFromPoint');
+  });
+  pointerSample.emit({ x: 10, y: 20, ignore: true });
+  expect(api.setIgnoreMouse).toHaveBeenLastCalledWith(false);
+  hitTest.mockReturnValue(null);
+  handle.hasPointerCapture = () => true;
+  pointer(handle, 'down');
+  act(() => { handle.dispatchEvent(Object.assign(new Event('gotpointercapture', { bubbles: true }), { pointerId: 1 })); });
+  pointerSample.emit({ x: 1000, y: 1000, ignore: true });
+  expect(api.setIgnoreMouse).toHaveBeenLastCalledWith(false);
+  pointer(handle, 'cancel');
+  act(() => { handle.dispatchEvent(Object.assign(new Event('lostpointercapture', { bubbles: true }), { pointerId: 1 })); });
+  pointerSample.emit({ x: 1000, y: 1000, ignore: false });
+  expect(api.setIgnoreMouse).toHaveBeenLastCalledWith(true);
+});
+
+it('shows the preparation reminder once, then clears it without affecting lesson controls', async () => {
+  vi.setSystemTime(new Date(2026, 8, 7, 7, 57, 59));
+  bridge();
+  await render();
+  await tick(1000);
+  expect(el('[role="status"]').textContent).toContain('英语');
+  await tick(2000);
+  expect(document.querySelector('[role="status"]')).toBeNull();
+  await click(byId('course-1'));
+  expect(el('[aria-label="课程详情"]').textContent).toContain('英语');
+});
+
+it('shows hours and minutes for nearby countdowns, and the empty current card after dismissal', async () => {
+  vi.setSystemTime(new Date(2026, 8, 7, 23));
+  const data = fixture();
+  data.store.settings.countdowns = [
+    { id: 'nearby', name: 'Tomorrow', target: '2026-09-08T01:00',
+      showCountdown: true, notify: false, popupSeconds: 10 },
+  ];
+  bridge(data);
+  await render();
+  expect(byId('sidebar').textContent).toContain('2 小时');
+  tap(byId('tool-current'));
+  await tick(280);
+  expect(el('.current-card').textContent).toContain('今日课程已结束');
+  vi.setSystemTime(new Date(2026, 8, 8, 0, 29, 59));
+  await tick(1000);
+  expect(byId('sidebar').textContent).toContain('30 分');
+});

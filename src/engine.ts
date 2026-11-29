@@ -8,6 +8,8 @@ import type {
   DutyInfo,
   DutySettings,
   AppSettings,
+  SchoolGrade,
+  Student,
   Period,
   TemporaryOverride,
   TimetableData,
@@ -16,6 +18,49 @@ import type {
 } from './types';
 
 export const DAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+export const GRADE_LABELS = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三', '高一', '高二', '高三'];
+
+export function isSchoolGrade(value: unknown): value is SchoolGrade {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 12;
+}
+
+export function getClassDisplayName(settings: Pick<AppSettings, 'grade' | 'classNumber'>): string {
+  return `${GRADE_LABELS[settings.grade - 1]}（${settings.classNumber.trim()}）班`;
+}
+
+export function isValidExamTarget(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return false;
+  const date = new Date(`2001-${value.slice(5)}`);
+  return Number.isFinite(date.getTime()) && `${dateKey(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}` === `2001-${value.slice(5)}`;
+}
+
+export function getExamTarget(grade: SchoolGrade, realNow: Date, id: 'gaokao' | 'zhongkao', annualTarget: string): Date {
+  if (!isSchoolGrade(grade) || !Number.isFinite(realNow.getTime())) throw new Error('年级或系统时间无效');
+  if (!isValidExamTarget(annualTarget)) throw new Error('考试月日或时间无效，请选择每年都存在的日期');
+  const lastGrade = id === 'gaokao' ? 12 : 9;
+  if (grade > lastGrade) throw new Error('高中年级不适用中考倒计时');
+  const nextExam = new Date(realNow.getFullYear(), Number(annualTarget.slice(5, 7)) - 1,
+    Number(annualTarget.slice(8, 10)), Number(annualTarget.slice(11, 13)), Number(annualTarget.slice(14, 16)));
+  if (nextExam.getTime() <= realNow.getTime()) nextExam.setFullYear(nextExam.getFullYear() + 1);
+  nextExam.setFullYear(nextExam.getFullYear() + lastGrade - grade);
+  return nextExam;
+}
+
+export function getDisplayedCountdowns(settings: AppSettings, now: Date, realNow: Date) {
+  const countdowns = settings.countdowns
+    .filter(item => item.showCountdown && (item.id !== 'zhongkao' || settings.grade <= 9))
+    .map(item => {
+      const exam = item.id === 'gaokao' || item.id === 'zhongkao';
+      const target = item.id === 'gaokao' || item.id === 'zhongkao'
+        ? getExamTarget(settings.grade, realNow, item.id, item.target) : new Date(item.target);
+      const name = item.id === 'gaokao' ? '高考倒计时' : item.id === 'zhongkao' ? '中考倒计时' : item.name;
+      return { ...item, name, target, remaining: target.getTime() - (exam ? realNow : now).getTime() };
+    })
+    .filter(item => item.remaining > 0)
+    .sort((a, b) => a.remaining - b.remaining);
+  const nextCustom = countdowns.find(item => item.id !== 'gaokao' && item.id !== 'zhongkao');
+  return countdowns.filter(item => item.id === 'gaokao' || item.id === 'zhongkao' || item === nextCustom);
+}
 
 export function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -236,17 +281,18 @@ export function schoolDayOffset(startDate: string, day: string): number {
   return days - sundays;
 }
 
-export function getDutyInfo(day: string, now: Date, settings: DutySettings, studentNames: string[] = []): DutyInfo {
+export function getDutyInfo(day: string, now: Date, settings: DutySettings, rosterStudents: Pick<Student, 'id' | 'name'>[] = []): DutyInfo {
   const minutes = now.getHours() * 60 + now.getMinutes();
   const dutyWindow = minutes >= 17 * 60 + 50 && minutes < 18 * 60;
   const difference = schoolDayOffset(settings.monitorStartDate, day);
-  const start = Math.min(40, Math.max(1, Math.trunc(settings.monitorStartNumber) || 1));
-  const monitorNumber = ((start - 1 + difference) % 40 + 40) % 40 + 1;
+  const classStudents = [...rosterStudents].sort((a, b) => a.id - b.id);
+  const start = Math.max(1, Math.trunc(settings.monitorStartNumber) || 1);
+  const startIndex = Math.max(0, classStudents.findIndex(student => student.id >= start));
+  const monitorIndex = classStudents.length ? (startIndex + difference) % classStudents.length : 0;
+  const monitor = classStudents[monitorIndex];
+  const monitorNumber = monitor?.id || 0;
   const roster = splitList(settings.roster);
-  const names = roster.length ? roster : studentNames;
-  const monitorName = names[monitorNumber - 1]
-    ? `${monitorNumber}号 ${names[monitorNumber - 1]}`
-    : `${monitorNumber}号 ${studentNames[monitorNumber - 1] || ''}`.trim();
+  const monitorName = monitor ? `${monitorNumber}号 ${roster[monitorIndex] || monitor.name}` : '未配置学生名单';
 
   const manual = settings.manualAssignments[day];
   let students = manual?.length ? manual : [];
@@ -259,12 +305,12 @@ export function getDutyInfo(day: string, now: Date, settings: DutySettings, stud
         const itemIndex = ((offset + index) % rotation.length + rotation.length) % rotation.length;
         return rotation[itemIndex];
       });
-    } else if (studentNames.length) {
+    } else if (classStudents.length) {
       const count = Math.max(1, Math.min(10, Math.trunc(settings.dailyCount) || 1));
       const offset = schoolDayOffset(settings.rotationStartDate, day) * count;
-      students = Array.from({ length: Math.min(count, studentNames.length) }, (_, index) => {
-        const itemIndex = ((offset + index) % studentNames.length + studentNames.length) % studentNames.length;
-        return `${itemIndex + 1}号 ${studentNames[itemIndex]}`;
+      students = Array.from({ length: Math.min(count, classStudents.length) }, (_, index) => {
+        const itemIndex = ((offset + index) % classStudents.length + classStudents.length) % classStudents.length;
+        return `${classStudents[itemIndex].id}号 ${classStudents[itemIndex].name}`;
       });
     }
   }

@@ -14,7 +14,7 @@ import {
   UnlockKeyhole,
 } from 'lucide-react';
 import type { AppLayout, AppSettings, AuthState, ToolId } from '../types';
-import { formatClock } from '../engine';
+import { formatClock, getClassDisplayName, getDisplayedCountdowns } from '../engine';
 
 /** 侧边栏狭窄，倒计时用紧凑文案：天 / 时分。 */
 function compactDuration(milliseconds: number): string {
@@ -30,6 +30,7 @@ interface SidebarProps {
   settings: AppSettings;
   layout: AppLayout;
   now: Date;
+  realNow: Date;
   auth: AuthState;
   classStatus: 'rest' | 'soon' | 'class';
   announcementCount: number;
@@ -50,7 +51,7 @@ const tools = [
   { id: 'lock' as const, label: '锁定电脑', icon: LockKeyhole },
 ];
 
-export function Sidebar({ settings, layout, now, auth, classStatus, announcementCount, monitorName, noticeTitle, onOpenTool, onToggleCollapse, onOpenSettings, onHideToTray }: SidebarProps) {
+export function Sidebar({ settings, layout, now, realNow, auth, classStatus, announcementCount, monitorName, noticeTitle, onOpenTool, onToggleCollapse, onOpenSettings, onHideToTray }: SidebarProps) {
   const tapRef = useRef<Record<string, { time: number; timer?: ReturnType<typeof setTimeout>; x: number; y: number }>>({});
 
   function pointerDown(event: PointerEvent<HTMLButtonElement>, id: ToolId) {
@@ -84,9 +85,7 @@ export function Sidebar({ settings, layout, now, auth, classStatus, announcement
 
   const CollapseIcon = layout.position === 'left' ? ChevronLeft : layout.position === 'right' ? ChevronRight : ChevronDown;
   const statusLabel = classStatus === 'class' ? '上课' : classStatus === 'soon' ? '' : '下课';
-  const nextCountdown = (settings.countdowns || [])
-    .filter((item) => item.showCountdown && new Date(item.target).getTime() > now.getTime())
-    .sort((a, b) => new Date(a.target).getTime() - new Date(b.target).getTime())[0];
+  const countdowns = getDisplayedCountdowns(settings, now, realNow);
 
   return (
     <aside
@@ -105,7 +104,7 @@ export function Sidebar({ settings, layout, now, auth, classStatus, announcement
         )}
         <div className="school-copy">
           <strong>{settings.schoolShortName}</strong>
-          <span>课堂助手</span>
+          <span data-testid="sidebar-class">{getClassDisplayName(settings)}</span>
         </div>
       </div>
       {settings.classInfoBarVisible && (
@@ -132,12 +131,12 @@ export function Sidebar({ settings, layout, now, auth, classStatus, announcement
       </nav>
       <div className="sidebar-bottom">
         <div className="sidebar-clock"><strong>{formatClock(now).slice(0, 5)}</strong><span>{now.getMonth() + 1}月{now.getDate()}日</span></div>
-        {nextCountdown && (
-          <div className="sidebar-countdown" data-testid="sidebar-countdown">
-            <span>{nextCountdown.name}</span>
-            <strong>{compactDuration(new Date(nextCountdown.target).getTime() - now.getTime())}</strong>
+        {countdowns.map(countdown => (
+          <div key={countdown.id} className="sidebar-countdown" data-testid="sidebar-countdown" data-countdown-id={countdown.id}>
+            <span>{countdown.name}</span>
+            <strong>{compactDuration(countdown.remaining)}</strong>
           </div>
-        )}
+        ))}
         <button className="tool-button settings-button" onClick={onOpenSettings} data-testid="settings-button">
           <span className="tool-icon">{auth.unlocked ? <UnlockKeyhole size={24} /> : <LockKeyhole size={24} />}</span>
           <span>{auth.unlocked ? '设置已解锁' : '设置'}</span>

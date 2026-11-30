@@ -191,7 +191,7 @@ export default function App() {
     }
   }, [now.getHours(), now.getMinutes()]);
 
-  // 课堂提醒：侧边栏收起或收进托盘时也用独立置顶窗口显示。
+  // 定时提醒：统一用右下角小提示，侧边栏收起或收进托盘时也显示。
   useEffect(() => {
     if (!store) return;
     const current = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
@@ -201,7 +201,7 @@ export default function App() {
       if (lastNotice.current === key) continue;
       lastNotice.current = key;
       setReminder({ key, text: item.text, kind: 'bell' });
-      void window.desktopApi.showNotice({ title: item.text, text: item.text, seconds: 12, tone: 'info' });
+      void window.desktopApi.showQuickToast({ text: item.text, tone: 'bell' });
     }
   }, [now.getHours(), now.getMinutes(), store?.settings.reminders]);
 
@@ -225,7 +225,7 @@ export default function App() {
 
   // 上下课提示：预备铃、上课、下课各弹一次右下角小提示，3 秒自动收回。
   useEffect(() => {
-    if (!dayCourses.length) return;
+    if (!dayCourses.length || store?.settings?.classAlertsEnabled === false) return;
     const clock = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
     const day = dateKey(now);
     for (const course of dayCourses) {
@@ -253,7 +253,7 @@ export default function App() {
         });
       }
     }
-  }, [now.getHours(), now.getMinutes(), dayCourses]);
+  }, [now.getHours(), now.getMinutes(), dayCourses, store?.settings?.classAlertsEnabled]);
 
   // 悬浮层默认不抢焦点，避免点击抽签球时把 PPT 等前台窗口切到后台；打开设置时恢复可聚焦。
   useEffect(() => {
@@ -504,7 +504,7 @@ export default function App() {
             {id === 'current' && <CurrentCard now={now} timetable={effectiveTimetable!} courses={effectiveCourses} settings={store.settings} overrides={store.overrides} />}
             {id === 'notices' && <NoticeCard now={now} announcements={store.announcements} />}
             {id === 'discipline' && <DisciplineCard
-              settings={store.settings} students={students} records={disciplineRecords}
+              settings={{ rewardItems: store.settings.rewardItems || [], punishmentItems: store.settings.punishmentItems || [] }} students={students} records={disciplineRecords}
               unlocked={auth.unlocked} onUnlock={openSettings}
               onCreate={(record) => {
                 const next = [record, ...disciplineRecords];

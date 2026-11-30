@@ -200,7 +200,8 @@
       "贴照片",
       "写反思",
       "抄n遍"
-    ]
+    ],
+    "classAlertsEnabled": true
   },
   "layout": {
     "position": "left",

@@ -932,8 +932,8 @@ function showQuickToast(payload) {
   if (quickToastWindow && !quickToastWindow.isDestroyed()) quickToastWindow.destroy();
   quickToastWindow = null;
   const display = screen.getPrimaryDisplay().workArea;
-  const width = 300;
-  const height = actions.length ? 104 : 58;
+  const width = 250;
+  const height = actions.length ? 78 : 46;
   quickToastWindow = new BrowserWindow(overlayWindowOptions(
     display.x + display.width - width - 20, display.y + display.height - height - 20, width, height,
   ));

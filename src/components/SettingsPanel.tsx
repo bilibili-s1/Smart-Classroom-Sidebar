@@ -565,7 +565,7 @@ function CountdownSettings({ settings, setSettings }: { settings: AppSettings; s
   }
   function addReminder() {
     const reminders = settings.reminders || [];
-    setSettings({ ...settings, reminders: [...reminders, { id: crypto.randomUUID(), time: '12:30', text: '新的课堂提醒', enabled: true }] });
+    setSettings({ ...settings, reminders: [...reminders, { id: crypto.randomUUID(), time: '12:30', text: '新的定时提醒', enabled: true }] });
   }
 
   return (
@@ -604,7 +604,7 @@ function CountdownSettings({ settings, setSettings }: { settings: AppSettings; s
         <button className="button primary" onClick={add}><Plus size={18} />添加倒计时</button>
       </div>
       <div className="subsection">
-        <div className="subsection-title"><div><h3>课堂提醒</h3><p>预置了 12:20 地面卫生检查，可修改时间、文字、开关，也可自行添加提醒。</p></div></div>
+        <div className="subsection-title"><div><h3>定时提醒</h3><p>所有提醒统一显示为右下角小提示，3 秒自动收回。上下课与预备铃共用一个开关，只显示三条：预备铃、上课、下课。</p></div><label className="check-label"><input type="checkbox" checked={settings.classAlertsEnabled !== false} onChange={(e) => setSettings({ ...settings, classAlertsEnabled: e.target.checked })} />上下课与预备铃提醒</label></div>
         <div className="editor-list">
           {(settings.reminders || []).map((item) => (
             <div className="override-list-row" key={item.id}>

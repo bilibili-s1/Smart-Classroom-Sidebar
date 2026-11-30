@@ -1,7 +1,7 @@
-无锡市第一中学 · 离线课堂辅助侧边栏 1.4.0
+无锡市第一中学 · 离线课堂辅助侧边栏 1.4.1
 
 启动
-1. 双击 release\classroom-sidebar-1.4.0-portable.exe。
+1. 双击 release\classroom-sidebar-1.4.1-portable.exe。
 2. 出现 UAC 时选择“是”。这是锁定页 Windows 键盘钩子所需的管理员权限。
 3. 不需要安装；首次密码为 123456，请立刻在“设置 → 密码设置”修改。
 4. 程序以透明置顶悬浮层出现，空白处可直接操作 PPT 或其他应用。

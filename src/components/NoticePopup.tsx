@@ -10,7 +10,7 @@ function readParam(name: string, fallback = ''): string {
 }
 
 export function NoticePopup() {
-  const title = useMemo(() => readParam('title', '课堂提醒'), []);
+  const title = useMemo(() => readParam('title', '定时提醒'), []);
   const text = useMemo(() => readParam('text', ''), []);
   const tone = useMemo(() => readParam('tone', 'info'), []);
   const seconds = Number(readParam('seconds', '12')) || 12;
@@ -34,7 +34,7 @@ export function NoticePopup() {
     <main className={`notice-popup ${tone === 'warn' ? 'is-warn' : 'is-info'}`} data-testid="notice-popup" onClick={() => void window.desktopApi.closeNotice()}>
       <header>
         <span className="notice-icon"><BellRing size={30} /></span>
-        <div><span className="eyebrow">课堂提醒</span><h1>{title}</h1></div>
+        <div><span className="eyebrow">定时提醒</span><h1>{title}</h1></div>
         <button className="notice-close" onClick={(event) => { event.stopPropagation(); void window.desktopApi.closeNotice(); }} aria-label="关闭提醒" data-testid="notice-close"><X size={26} /></button>
       </header>
       <p className="notice-text">{text}</p>

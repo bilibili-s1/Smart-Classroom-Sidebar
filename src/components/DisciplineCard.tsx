@@ -30,7 +30,7 @@ export function DisciplineCard({ settings, students, records, unlocked, onUnlock
   const [newItem, setNewItem] = useState('');
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const items = kind === 'reward' ? settings.rewardItems : settings.punishmentItems;
+  const items = (kind === 'reward' ? settings.rewardItems : settings.punishmentItems) || [];
   const wheelItems = items.length ? items : PUNISHMENT_DEFAULTS;
   const selectedNames = useMemo(() => students.filter(s => selectedStudents.includes(s.id)).map(s => `${s.id}号 ${s.name}`), [students, selectedStudents]);
 
@@ -178,8 +178,9 @@ function ItemEditor({ kind, items, defaults, newItem, setNewItem, onSwitch, onSa
   kind: 'reward' | 'punishment'; items: string[]; defaults: string[]; newItem: string; setNewItem: (v: string) => void;
   onSwitch: (kind: 'reward' | 'punishment') => void; onSave: (kind: 'reward' | 'punishment', items: string[]) => void; onClose: () => void;
 }) {
-  const [draft, setDraft] = useState<string[]>(items.length ? items : kind === 'punishment' ? [...defaults] : []);
-  useEffect(() => { setDraft(items.length ? items : kind === 'punishment' ? [...defaults] : []); }, [kind, items, defaults]);
+  const safeItems = Array.isArray(items) ? items : [];
+  const [draft, setDraft] = useState<string[]>(safeItems.length ? safeItems : kind === 'punishment' ? [...defaults] : []);
+  useEffect(() => { setDraft(safeItems.length ? safeItems : kind === 'punishment' ? [...defaults] : []); }, [kind, safeItems, defaults]);
   return (
     <div className="discipline-modal" data-interactive="true">
       <div className="discipline-modal-box">

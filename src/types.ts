@@ -150,6 +150,7 @@ export interface AppSettings {
   statusIndicatorVisible: boolean;
   windowLevel: WindowLevel;
   dayOverrides: DayOverride[];
+  classAlertsEnabled: boolean;
   rewardItems: string[];
   punishmentItems: string[];
 }

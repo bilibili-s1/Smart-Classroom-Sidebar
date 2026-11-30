@@ -58,7 +58,7 @@ it('edits the candidate pool and draw rules; displays bridge results and history
   api.resetLotteryDrawn.mockImplementation(async () => ({ ok: true, profile: profile = { ...profile, drawn: [] } }));
   api.clearLotteryHistory.mockImplementation(async () => ({ ok: true, profile: profile = { ...profile, history: [] } }));
   await render();
-  tap(byId('tool-lottery')); tap(byId('tool-lottery'));
+  tap(byId('lottery-ball')); tap(byId('lottery-ball'));
   await fill(el('[aria-label="按性别筛选人选池"]'), 'female');
   expect(document.querySelectorAll('.student-pool button')).toHaveLength(1);
   await click(el('.student-pool button'));

@@ -1,0 +1,95 @@
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  color: #17263b;
+  user-select: none;
+}
+
+/* 顶部值日小栏 */
+.duty-bar {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 0 22px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 0 0 18px 18px;
+  background: linear-gradient(180deg, #2f5ea0 0%, #24497f 100%);
+  color: #f4f8ff;
+  box-shadow: 0 12px 28px rgba(16, 36, 62, .32);
+  font-size: 1rem;
+}
+
+.duty-bar-icon { display: inline-flex; }
+.duty-bar strong { font-size: 1rem; letter-spacing: .04em; white-space: nowrap; }
+.duty-bar-text { color: #dce8fb; font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 右下角上下课提示 */
+.quick-toast {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  background: linear-gradient(140deg, #ffffff 0%, #f1f6fd 100%);
+  border: 1px solid rgba(47, 94, 160, .35);
+  box-shadow: 0 8px 20px rgba(16, 36, 62, .24);
+}
+
+/* 预备铃：黄色；上课：蓝色；下课：绿色 */
+.quick-toast.is-bell {
+  background: linear-gradient(140deg, #fffbea 0%, #fff3c4 100%);
+  border-color: rgba(198, 150, 20, .55);
+}
+.quick-toast.is-class {
+  background: linear-gradient(140deg, #f2f8ff 0%, #dcecff 100%);
+  border-color: rgba(47, 94, 160, .45);
+}
+.quick-toast.is-dismiss {
+  background: linear-gradient(140deg, #f2fff6 0%, #d9f6e3 100%);
+  border-color: rgba(35, 140, 78, .5);
+}
+
+.quick-toast-body { display: flex; align-items: center; gap: 8px; }
+.quick-toast-icon {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: #2f5ea0;
+}
+.quick-toast-icon svg { width: 16px; height: 16px; }
+.quick-toast.is-bell .quick-toast-icon { background: #c69514; }
+.quick-toast.is-class .quick-toast-icon { background: #2f5ea0; }
+.quick-toast.is-dismiss .quick-toast-icon { background: #238c4e; }
+.quick-toast-body strong { font-size: .82rem; line-height: 1.2; }
+
+.quick-toast-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.quick-toast-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(47, 94, 160, .32);
+  background: #fff;
+  color: #24497f;
+  font-size: .7rem;
+  cursor: pointer;
+}
+.quick-toast-actions button:hover { background: #eef4fd; }

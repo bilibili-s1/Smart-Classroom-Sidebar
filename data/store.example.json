@@ -5,19 +5,34 @@
     "schoolShortName": "无锡一中",
     "badgeText": "校徽",
     "gaokaoTarget": "2032-06-07T09:00",
-    "weekParity": { "referenceDate": "2026-09-07", "referenceParity": "odd" },
+    "weekParity": {
+      "referenceDate": "2026-09-07",
+      "referenceParity": "odd"
+    },
     "theme": "light",
     "fontScale": 1,
     "sidebarWidth": 104,
     "sidebarHeight": 104,
     "cardScale": 1,
     "cardOpacity": 0.98,
-    "simulation": { "enabled": false, "dateTime": "2026-09-07T08:10" },
+    "simulation": {
+      "enabled": false,
+      "dateTime": "2026-09-07T08:10"
+    },
     "courseDetails": {
-      "英语": { "teacher": "", "location": "", "supplies": "", "notes": "" }
+      "英语": {
+        "teacher": "",
+        "location": "",
+        "supplies": "",
+        "notes": ""
+      }
     },
     "fixedCourseOverrides": {},
-    "courseColors": { "英语": "#8a68d4", "数学": "#4f7fdf", "语文": "#e56b6f" },
+    "courseColors": {
+      "英语": "#8a68d4",
+      "数学": "#4f7fdf",
+      "语文": "#e56b6f"
+    },
     "duty": {
       "monitorStartDate": "2026-09-01",
       "monitorStartNumber": 1,
@@ -37,22 +52,57 @@
       }
     ],
     "lockBackground": "assets/campus-honglou.webp",
-    "studentGenders": { "1": "", "2": "", "3": "" },
+    "studentGenders": {
+      "1": "",
+      "2": "",
+      "3": ""
+    },
     "preparationBellMinutes": 2,
     "periodTimes": {
-      "1": { "start": "08:00", "end": "08:40" },
-      "11": { "start": "18:00", "end": "18:50" },
-      "12": { "start": "19:00", "end": "19:50" }
+      "1": {
+        "start": "08:00",
+        "end": "08:40"
+      },
+      "11": {
+        "start": "18:00",
+        "end": "18:50"
+      },
+      "12": {
+        "start": "19:00",
+        "end": "19:50"
+      }
     },
     "saturdayCourses": [
-      { "period": 1, "course": "物理", "start": "08:00", "end": "08:40" }
+      {
+        "period": 1,
+        "course": "物理",
+        "start": "08:00",
+        "end": "08:40"
+      }
     ],
     "countdowns": [
-      { "id": "gaokao", "name": "高考", "target": "2032-06-07T09:00", "showCountdown": true, "notify": false, "popupSeconds": 10 }
+      {
+        "id": "gaokao",
+        "name": "高考",
+        "target": "2032-06-07T09:00",
+        "showCountdown": true,
+        "notify": false,
+        "popupSeconds": 10
+      }
     ],
     "reminders": [
-      { "id": "hygiene", "time": "12:20", "text": "检查地面卫生", "enabled": true },
-      { "id": "evening-supervisor", "time": "17:56", "text": "晚自习看班老师", "enabled": true }
+      {
+        "id": "hygiene",
+        "time": "12:20",
+        "text": "检查地面卫生",
+        "enabled": true
+      },
+      {
+        "id": "evening-supervisor",
+        "time": "17:56",
+        "text": "晚自习看班老师",
+        "enabled": true
+      }
     ],
     "eveningSupervisor": "",
     "lockOptions": {
@@ -64,21 +114,82 @@
     },
     "classInfoBarVisible": true,
     "statusIndicatorVisible": true,
-    "dayOverrides": []
+    "windowLevel": "top",
+    "sidebarHeightRatio": 1,
+    "dayOverrides": [],
+    "rewardItems": [],
+    "punishmentItems": [
+      "下课禁足",
+      "不做喜欢的事情",
+      "自修课不写作业",
+      "做试卷",
+      "名字公示",
+      "贴照片",
+      "写反思",
+      "抄n遍"
+    ]
   },
   "layout": {
     "position": "left",
     "collapsed": false,
     "scheduleView": "day",
     "cards": {
-      "schedule": { "open": true, "detached": false, "x": 136, "y": 96, "collapsed": false },
-      "current": { "open": false, "detached": false, "x": 540, "y": 100, "collapsed": false },
-      "duty": { "open": false, "detached": false, "x": 540, "y": 160, "collapsed": false },
-      "notices": { "open": false, "detached": false, "x": 540, "y": 220, "collapsed": false },
-      "lock": { "open": false, "detached": false, "x": 540, "y": 280, "collapsed": false },
-      "lottery": { "open": false, "detached": false, "x": 540, "y": 340, "collapsed": false }
+      "schedule": {
+        "open": true,
+        "detached": false,
+        "x": 136,
+        "y": 96,
+        "collapsed": false
+      },
+      "current": {
+        "open": false,
+        "detached": false,
+        "x": 540,
+        "y": 100,
+        "collapsed": false
+      },
+      "duty": {
+        "open": false,
+        "detached": false,
+        "x": 540,
+        "y": 160,
+        "collapsed": false
+      },
+      "notices": {
+        "open": false,
+        "detached": false,
+        "x": 540,
+        "y": 220,
+        "collapsed": false
+      },
+      "discipline": {
+        "open": false,
+        "detached": false,
+        "x": 540,
+        "y": 250,
+        "collapsed": false
+      },
+      "lock": {
+        "open": false,
+        "detached": false,
+        "x": 540,
+        "y": 280,
+        "collapsed": false
+      },
+      "lottery": {
+        "open": false,
+        "detached": false,
+        "x": 540,
+        "y": 340,
+        "collapsed": false
+      }
     },
-    "lotteryBall": { "visible": true, "x": -1, "y": 140, "expanded": false }
+    "lotteryBall": {
+      "visible": true,
+      "x": -1,
+      "y": 140,
+      "expanded": false
+    }
   },
   "overrides": [
     {

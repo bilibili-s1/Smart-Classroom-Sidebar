@@ -62,7 +62,7 @@ export function LotteryWindow({ profile, students, studentError, onDraw, onUpdat
 
   return (
     <div className="lottery-window-backdrop" data-interactive="true">
-      <section className="lottery-window" role="dialog" aria-modal="true" aria-label="抽签球完整窗口" data-testid="lottery-window">
+      <section className="lottery-window lottery-ref-style" role="dialog" aria-modal="true" aria-label="抽签球完整窗口" data-testid="lottery-window">
         <header className="lottery-window-header">
           <div className="lottery-heading">
             <span className="lottery-logo"><Dices size={27} /></span>

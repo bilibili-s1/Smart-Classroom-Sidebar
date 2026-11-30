@@ -81,8 +81,6 @@ const WEEKDAYS = [
   { value: 3, label: '周三' },
   { value: 4, label: '周四' },
   { value: 5, label: '周五' },
-  { value: 6, label: '周六' },
-  { value: 0, label: '周日' },
 ];
 
 export function SettingsPanel(props: Props) {
@@ -534,6 +532,7 @@ function AppearanceSettings({ settings, setSettings, position, setPosition, onRe
       <div className="slider-grid">
         <RangeField label="全局字号" value={settings.fontScale} min={0.9} max={1.3} step={0.05} display={`${Math.round(settings.fontScale * 100)}%`} onChange={(fontScale) => patch({ fontScale })} />
         <RangeField label="侧边栏宽度" value={settings.sidebarWidth} min={88} max={148} step={4} display={`${settings.sidebarWidth}px`} onChange={(sidebarWidth) => patch({ sidebarWidth })} />
+        <RangeField label="侧边栏高度" value={settings.sidebarHeightRatio} min={0.4} max={1} step={0.05} display={`${Math.round(settings.sidebarHeightRatio * 100)}%`} onChange={(sidebarHeightRatio) => patch({ sidebarHeightRatio })} data-testid="sidebar-height-ratio" />
         <RangeField label="上方栏高度" value={settings.sidebarHeight} min={88} max={148} step={4} display={`${settings.sidebarHeight}px`} onChange={(sidebarHeight) => patch({ sidebarHeight })} />
         <RangeField label="卡片大小" value={settings.cardScale} min={0.9} max={1.2} step={0.05} display={`${Math.round(settings.cardScale * 100)}%`} onChange={(cardScale) => patch({ cardScale })} />
         <RangeField label="卡片不透明度" value={settings.cardOpacity} min={0.75} max={1} step={0.01} display={`${Math.round(settings.cardOpacity * 100)}%`} onChange={(cardOpacity) => patch({ cardOpacity })} />
@@ -654,7 +653,7 @@ function TimeSettings({ settings, setSettings, now }: { settings: AppSettings; s
 function SecuritySettings({ settings, setSettings, usbDrives }: { settings: AppSettings; setSettings: (value: AppSettings) => void; usbDrives: UsbDrive[] }) {
   const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' });
   const [message, setMessage] = useState('');
-  const [usbForm, setUsbForm] = useState({ name: '', volumeLabel: '', driveLetter: 'E:', serialNumber: '' });
+  const [usbForm, setUsbForm] = useState({ name: '', volumeLabel: '', capacity: '', serialNumber: '', fileSystem: '', diskModel: '', hardwareSerial: '', pnpDeviceId: '', volumeGuid: '' });
   const [drives, setDrives] = useState<UsbDrive[]>(usbDrives);
 
   async function changePassword() {
@@ -668,20 +667,47 @@ function SecuritySettings({ settings, setSettings, usbDrives }: { settings: AppS
     setDrives(result);
   }
   function addUsb() {
-    const driveLetter = usbForm.driveLetter.trim().toUpperCase();
-    if (!/^[A-Z]:$/.test(driveLetter) || driveLetter === 'C:') return setMessage('不能添加 C:；D: 仅在识别为可移动磁盘时可登记，如 D: 或 E:');
-    const detected = drives.find((item) => item.driveLetter === driveLetter);
-    if (detected && (detected.registerable === false || detected.driveType === 'FIXED')) return setMessage('本地固定磁盘不能登记为 U 盘');
-    if (!usbForm.volumeLabel.trim() && !usbForm.serialNumber.trim()) return setMessage('请填写 U 盘卷标或卷序列号');
-    const key: UsbKey = { id: crypto.randomUUID(), name: usbForm.name.trim() || usbForm.volumeLabel.trim(), volumeLabel: usbForm.volumeLabel.trim(), driveLetter, serialNumber: usbForm.serialNumber.trim() };
+    const volumeLabel = usbForm.volumeLabel.trim();
+    const capacity = usbForm.capacity.trim();
+    const serialNumber = usbForm.serialNumber.trim();
+    const filled = [volumeLabel, capacity, serialNumber].filter(Boolean).length;
+    if (filled < 2) return setMessage('请至少填写 U 盘卷标、容量、序列号中的两项（最多留空一项）');
+    const key: UsbKey = {
+      id: crypto.randomUUID(), name: usbForm.name.trim() || volumeLabel || capacity,
+      volumeLabel, capacity, serialNumber,
+      fileSystem: usbForm.fileSystem.trim(), diskModel: usbForm.diskModel.trim(),
+      hardwareSerial: usbForm.hardwareSerial.trim(), pnpDeviceId: usbForm.pnpDeviceId.trim(), volumeGuid: usbForm.volumeGuid.trim(),
+    };
     setSettings({ ...settings, usbKeys: [...settings.usbKeys, key] });
-    setMessage('U 盘已加入列表，请点击底部保存全部修改');
+    setMessage('已加入列表，请点击底部保存全部修改');
+  }
+
+  /** 一键录入：读取当前检测到的 U 盘全部信息，自动填入表单并登记。 */
+  function quickAddUsb(drive: UsbDrive) {
+    const volumeLabel = drive.volumeLabel || '';
+    const capacity = drive.capacityBytes ? `${(drive.capacityBytes / 1e9).toFixed(2)}GB` : '';
+    const serialNumber = drive.serialNumber || '';
+    const filled = [volumeLabel, capacity, serialNumber].filter(Boolean).length;
+    if (filled < 2) return setMessage('该 U 盘可读信息不足两项，无法一键录入');
+    const key: UsbKey = {
+      id: crypto.randomUUID(), name: volumeLabel || capacity || 'U 盘钥匙',
+      volumeLabel, capacity, serialNumber,
+      fileSystem: drive.fileSystem || '', driveType: drive.driveType || '',
+      diskModel: drive.diskModel || '', hardwareSerial: drive.hardwareSerial || '',
+      pnpDeviceId: drive.pnpDeviceId || '', volumeGuid: drive.volumeGuid || '',
+    };
+    setSettings({ ...settings, usbKeys: [...settings.usbKeys, key] });
+    setMessage('已一键录入当前 U 盘的全部信息，请点击底部保存全部修改');
   }
   const reasonText = (drive: UsbDrive) => {
     if (drive.reason === 'SYSTEM_DRIVE') return '系统盘不可登记';
     if (drive.reason === 'FIXED_DISK' || drive.driveType === 'FIXED') return '本地固定磁盘不可登记';
     if (drive.reason === 'NO_IDENTITY') return '未读取到卷标与序列号';
     return drive.registerable === false ? '不可登记' : '可登记';
+  };
+  const capacityText = (bytes?: number) => {
+    if (!bytes) return '未知';
+    return `${(bytes / 1e9).toFixed(2)} GB`;
   };
 
   return (
@@ -692,14 +718,16 @@ function SecuritySettings({ settings, setSettings, usbDrives }: { settings: AppS
         <div className="subsection-title"><div><h3><Usb size={20} />U 盘调试面板</h3><p>通过 Windows API（GetLogicalDrives / GetDriveType / GetVolumeInformation）枚举，卷标为空时用序列号 + 文件系统作为标识。</p></div><button className="button secondary" onClick={refresh}>刷新</button></div>
         {drives.length ? (
           <div className="usb-debug-table" data-testid="usb-debug-panel">
-            <div className="usb-debug-head"><span>盘符</span><span>卷标</span><span>卷序列号</span><span>文件系统</span><span>是否可登记</span></div>
+            <div className="usb-debug-head"><span>盘符</span><span>卷标</span><span>容量</span><span>卷序列号</span><span>文件系统</span><span>是否可登记</span><span>操作</span></div>
             {drives.map((drive) => (
               <div className="usb-debug-row" key={drive.driveLetter}>
                 <span>{drive.driveLetter}</span>
                 <span>{drive.volumeLabel || '（无卷标）'}</span>
+                <span>{capacityText(drive.capacityBytes)}</span>
                 <span>{drive.serialNumber || '未读取'}</span>
                 <span>{drive.fileSystem || '未知'}</span>
                 <span className={drive.registerable === false ? 'is-blocked' : 'is-ok'}>{reasonText(drive)}</span>
+                <span>{drive.registerable !== false && <button className="mini-button" onClick={() => quickAddUsb(drive)} data-testid={`usb-quick-add-${drive.driveLetter}`} title="读取该盘全部信息并录入">一键录入</button>}</span>
               </div>
             ))}
           </div>
@@ -707,10 +735,10 @@ function SecuritySettings({ settings, setSettings, usbDrives }: { settings: AppS
       </div>
 
       <div className="subsection">
-        <div className="subsection-title"><div><h3>登记 U 盘钥匙</h3><p>C: 不可登记；D: 仅在识别为可移动磁盘时可登记，本地固定磁盘一律拒绝。卷标与序列号同时登记可避免盘符变化后错配。</p></div></div>
-        <div className="form-grid two"><Field label="钥匙名称"><input value={usbForm.name} onChange={(e) => setUsbForm({ ...usbForm, name: e.target.value })} placeholder="如：办公室钥匙盘" /></Field><Field label="U 盘卷标"><input value={usbForm.volumeLabel} onChange={(e) => setUsbForm({ ...usbForm, volumeLabel: e.target.value })} placeholder="需与 Windows 卷标一致" /></Field><Field label="盘符"><input value={usbForm.driveLetter} onChange={(e) => setUsbForm({ ...usbForm, driveLetter: e.target.value })} maxLength={2} data-testid="usb-drive-input" /></Field><Field label="卷序列号"><input value={usbForm.serialNumber} onChange={(e) => setUsbForm({ ...usbForm, serialNumber: e.target.value })} placeholder="点击上方检测到的 U 盘自动填入" data-testid="usb-serial-input" /></Field></div>
+        <div className="subsection-title"><div><h3>登记 U 盘钥匙</h3><p>不再登记盘符：任意盘符的可移动 U 盘都可登记，本地固定磁盘不会出现在检测列表里。卷标、容量、序列号三项至少填两项，最多留空一项，未填的那项不参与匹配。</p></div></div>
+        <div className="form-grid two"><Field label="钥匙名称"><input value={usbForm.name} onChange={(e) => setUsbForm({ ...usbForm, name: e.target.value })} placeholder="如：办公室钥匙盘" /></Field><Field label="U 盘卷标"><input value={usbForm.volumeLabel} onChange={(e) => setUsbForm({ ...usbForm, volumeLabel: e.target.value })} placeholder="需与 Windows 卷标一致" /></Field><Field label="U 盘容量"><input value={usbForm.capacity} onChange={(e) => setUsbForm({ ...usbForm, capacity: e.target.value })} placeholder="如：16GB" data-testid="usb-capacity-input" /></Field><Field label="卷序列号"><input value={usbForm.serialNumber} onChange={(e) => setUsbForm({ ...usbForm, serialNumber: e.target.value })} placeholder="点击上方检测到的 U 盘自动填入" data-testid="usb-serial-input" /></Field></div>
         <button className="button primary" onClick={addUsb} data-testid="usb-add"><Plus size={18} />添加 U 盘钥匙</button>
-        <div className="editor-list">{settings.usbKeys.map((key) => <div className="override-list-row" key={key.id}><div><strong>{key.name}</strong><span>{key.driveLetter} · 卷标 {key.volumeLabel || '未填写'} · 序列号 {key.serialNumber || '未登记（无法匹配抽签档案）'}</span></div><button className="icon-button danger" onClick={() => confirm('确定删除这个 U 盘钥匙吗？') && setSettings({ ...settings, usbKeys: settings.usbKeys.filter((item) => item.id !== key.id) })}><Trash2 size={19} /></button></div>)}</div>
+        <div className="editor-list">{settings.usbKeys.map((key) => <div className="override-list-row" key={key.id}><div><strong>{key.name}</strong><span>卷标 {key.volumeLabel || '未填写'} · 容量 {key.capacity || '未填写'} · 序列号 {key.serialNumber || '未填写'}</span></div><button className="icon-button danger" onClick={() => confirm('确定删除这个 U 盘钥匙吗？') && setSettings({ ...settings, usbKeys: settings.usbKeys.filter((item) => item.id !== key.id) })}><Trash2 size={19} /></button></div>)}</div>
       </div>
     </SettingsSection>
   );
@@ -794,6 +822,6 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="field"><span>{label}</span>{children}</label>;
 }
 
-function RangeField({ label, value, min, max, step, display, onChange }: { label: string; value: number; min: number; max: number; step: number; display: string; onChange: (value: number) => void }) {
-  return <label className="range-field"><span>{label}<strong>{display}</strong></span><input type="range" value={value} min={min} max={max} step={step} onChange={(e) => onChange(Number(e.target.value))} /></label>;
+function RangeField({ label, value, min, max, step, display, onChange, testId }: { label: string; value: number; min: number; max: number; step: number; display: string; onChange: (value: number) => void; testId?: string }) {
+  return <label className="range-field"><span>{label}<strong>{display}</strong></span><input type="range" value={value} min={min} max={max} step={step} onChange={(e) => onChange(Number(e.target.value))} data-testid={testId} /></label>;
 }

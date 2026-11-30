@@ -117,8 +117,9 @@ export async function desktop(onTestFinished, options = {}) {
     },
   };
   const commands = {
-    spawn: vi.fn(() => {
+    spawn: vi.fn((_exe, args) => {
       const child = emitter(['kill']);
+      child.args = Array.isArray(args) ? args : [];
       child.stdout = emitter(['setEncoding']);
       child.stderr = emitter(['setEncoding']);
       children.push(child);

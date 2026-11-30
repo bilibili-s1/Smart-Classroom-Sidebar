@@ -1,12 +1,11 @@
 const { app, BrowserWindow, ipcMain, dialog, screen, globalShortcut, Tray, Menu, nativeImage, powerMonitor } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
-const { execFile, spawn } = require('node:child_process');
+const { execFile, execFileSync, spawn } = require('node:child_process');
 const {
   createPassword,
   verifyPassword,
   validateUsbKey,
-  validateUsbKeyDevice,
   isRemovableDrive,
   validateClassroomSettings,
   normalizeDriveLetter,
@@ -74,6 +73,7 @@ let usbDrives = [];
 let auth = { unlocked: false, source: 'none' };
 let authTimer = null;
 let usbPollTimer = null;
+let usbWatchRequested = false;
 let blockedUsbSignature = '';
 let locked = false;
 let lockBlockedUsbSignature = '';
@@ -81,6 +81,8 @@ let lockHookProcess = null;
 let lockHookActive = false;
 let lockHookMessage = 'Windows 键盘钩子尚未启动';
 let lockShortcutRegistered = false;
+let lockTopmostHelper = null;
+let lockTopmostStateFile = '';
 let quitting = false;
 let lotteryProfile = null;
 let activeLotteryKey = 'local';
@@ -162,8 +164,8 @@ function showMainWindow() {
   if (locked) return;
   if (!mainWindow || mainWindow.isDestroyed()) createWindow();
   if (alphaHitTest) mainWindow.showInactive();
-  else mainWindow.show();
-  mainWindow.setAlwaysOnTop(true, 'screen-saver');
+  else   mainWindow.show();
+  applyWindowLevel(currentWindowLevel());
   if (!alphaHitTest) mainWindow.focus();
   ignoreMouseEnabled = !alphaHitTest;
   if (nativeMouse) mainWindow.setIgnoreMouseEvents(true, { forward: true });
@@ -269,6 +271,11 @@ function parseUsbSnapshot(stdout) {
       serialNumber: String(row.serialNumber || '').trim(),
       fileSystem: String(row.fileSystem || ''),
       driveType: String(row.driveType || ''),
+      capacityBytes: Number(row.capacityBytes) || 0,
+      diskModel: String(row.diskModel || '').trim(),
+      hardwareSerial: String(row.hardwareSerial || '').trim(),
+      pnpDeviceId: String(row.pnpDeviceId || '').trim(),
+      volumeGuid: String(row.volumeGuid || '').trim(),
       registerable: row.registerable !== false && isRemovableDrive({ driveType: row.driveType, registerable: row.registerable }),
       reason: String(row.reason || ''),
     })).filter((row) => row.driveLetter);
@@ -286,6 +293,11 @@ function readFakeUsbDrives() {
       serialNumber: String(drive.serialNumber || drive.serial || ''),
       fileSystem: String(drive.fileSystem || ''),
       driveType: String(drive.driveType || 'REMOVABLE'),
+      capacityBytes: Number(drive.capacityBytes) || 0,
+      diskModel: String(drive.diskModel || ''),
+      hardwareSerial: String(drive.hardwareSerial || ''),
+      pnpDeviceId: String(drive.pnpDeviceId || ''),
+      volumeGuid: String(drive.volumeGuid || ''),
       registerable: normalizeDriveLetter(drive.driveLetter) !== 'C:'
         && isRemovableDrive({ driveType: drive.driveType, registerable: drive.registerable }),
       reason: normalizeDriveLetter(drive.driveLetter) === 'C:' ? 'SYSTEM_DRIVE'
@@ -299,7 +311,7 @@ function readFakeUsbDrives() {
 function queryRemovableDrivesFallback() {
   return new Promise((resolve) => {
     if (process.platform !== 'win32') return resolve([]);
-    const command = '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=2" | Select-Object DeviceID,VolumeName,VolumeSerialNumber) | ConvertTo-Json -Compress';
+    const command = '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=2" | Select-Object DeviceID,VolumeName,VolumeSerialNumber,FileSystem,Size,@{Name="Model";Expression={(Get-CimInstance Win32_DiskDrive | Where-Object { $_.DeviceID -like ("*\\\\" + ($_.DeviceID -replace ":", "") + "*") } | Select-Object -First 1).Model}},@{Name="HardwareSerial";Expression={(Get-CimInstance Win32_DiskDrive | Where-Object { $_.InterfaceType -eq "USB" } | Select-Object -First 1).SerialNumber}}) | ConvertTo-Json -Compress -Depth 4';
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command], { encoding: 'utf8', windowsHide: true, timeout: 6000 }, (error, stdout) => {
       if (error) return resolve([]);
       try {
@@ -309,7 +321,10 @@ function queryRemovableDrivesFallback() {
           driveLetter: normalizeDriveLetter(row.DeviceID),
           volumeLabel: row.VolumeName || '',
           serialNumber: String(row.VolumeSerialNumber || '').trim(),
-          fileSystem: '',
+          fileSystem: String(row.FileSystem || ''),
+          capacityBytes: Number(row.Size) || 0,
+          diskModel: String(row.Model || '').trim(),
+          hardwareSerial: String(row.HardwareSerial || '').trim(),
           driveType: 'REMOVABLE',
           registerable: true,
           reason: '',
@@ -333,7 +348,7 @@ function queryRemovableDrives() {
 }
 
 function startUsbWatcher() {
-  if (testMode || process.platform !== 'win32') return;
+  if (testMode || process.platform !== 'win32' || usbWatcher) return;
   try {
     usbWatcher = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', usbWatcherScript], {
       windowsHide: true,
@@ -471,6 +486,32 @@ async function refreshUsb() {
     }).finally(() => { pendingUsbRefresh = null; });
   }
   return pendingUsbRefresh;
+}
+
+/**
+ * U 盘检测按需开启：只有打开设置面板或处于锁屏状态时才枚举设备，
+ * 平时不常驻轮询，避免插拔提示与无谓的磁盘访问。
+ */
+function updateUsbWatch() {
+  const shouldRun = usbWatchRequested || locked;
+  if (shouldRun && !usbPollTimer) {
+    usbPollTimer = setInterval(() => { void refreshUsb(); }, 2500);
+    if (typeof usbPollTimer.unref === 'function') usbPollTimer.unref();
+    startUsbWatcher();
+    void refreshUsb();
+  } else if (!shouldRun && usbPollTimer) {
+    clearInterval(usbPollTimer);
+    usbPollTimer = null;
+    if (usbWatcher) {
+      try { usbWatcher.kill(); } catch { /* 进程可能已退出。 */ }
+      usbWatcher = null;
+    }
+  }
+}
+
+function setUsbWatchRequested(value) {
+  usbWatchRequested = Boolean(value);
+  updateUsbWatch();
 }
 
 function applyUsbSnapshot(rows) {
@@ -619,6 +660,7 @@ function createLockWindow() {
 function startLockTopmostGuard() {
   clearInterval(lockTopmostTimer);
   lockTopmostTimer = null;
+  startLockTopmostHelper();
   const reinforce = () => {
     if (!locked || !lockWindow || lockWindow.isDestroyed()) return;
     try {
@@ -639,6 +681,51 @@ function startLockTopmostGuard() {
   reinforce();
   lockTopmostTimer = setInterval(reinforce, 2000);
   if (typeof lockTopmostTimer.unref === 'function') lockTopmostTimer.unref();
+}
+
+/**
+ * 锁屏期间额外启动一个常驻 PowerShell 助手：
+ * 反复把锁屏窗口提到 HWND_TOPMOST，并清除其它进程的 WS_EX_TOPMOST 标记，
+ * 这样别的置顶悬浮球也压不住锁屏；解锁时按记录还原被清除的样式。
+ */
+function startLockTopmostHelper() {
+  stopLockTopmostHelper();
+  if (testMode || process.platform !== 'win32' || !lockWindow || lockWindow.isDestroyed()) return;
+  let handle = 0;
+  try {
+    const buffer = lockWindow.getNativeWindowHandle();
+    handle = buffer && buffer.length ? buffer.readUInt32LE(0) : 0;
+  } catch {
+    handle = 0;
+  }
+  if (!handle) return;
+  lockTopmostStateFile = path.join(dataDirectory, 'lock-topmost-state.json');
+  try {
+    lockTopmostHelper = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', path.join(__dirname, 'lock-topmost.ps1'), '-Hwnd', String(handle), '-StateFile', lockTopmostStateFile],
+    { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'] });
+    lockTopmostHelper.on('error', () => { lockTopmostHelper = null; });
+    lockTopmostHelper.on('exit', () => { lockTopmostHelper = null; });
+  } catch {
+    lockTopmostHelper = null;
+  }
+}
+
+function stopLockTopmostHelper() {
+  if (lockTopmostHelper) {
+    try { lockTopmostHelper.kill(); } catch { /* 进程可能已退出。 */ }
+    lockTopmostHelper = null;
+  }
+  if (lockTopmostStateFile) {
+    try {
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+        '-File', path.join(__dirname, 'lock-topmost.ps1'), '-Restore', lockTopmostStateFile],
+      { windowsHide: true, timeout: 8000 }, () => { /* 还原失败不影响解锁。 */ });
+    } catch {
+      // 忽略还原失败。
+    }
+    lockTopmostStateFile = '';
+  }
 }
 
 function scheduleLockAutoUnlock() {
@@ -673,6 +760,7 @@ function startComputerLock() {
   if (locked) return { ok: true };
   locked = true;
   lockBlockedUsbSignature = matchingUsbSignature();
+  updateUsbWatch();
   mainWindow?.hide();
   try {
     createLockWindow();
@@ -694,10 +782,12 @@ function unlockComputer() {
   if (!locked) return { ok: true };
   locked = false;
   lockBlockedUsbSignature = '';
+  updateUsbWatch();
   clearInterval(lockAutoUnlockTimer);
   lockAutoUnlockTimer = null;
   clearInterval(lockTopmostTimer);
   lockTopmostTimer = null;
+  stopLockTopmostHelper();
   stopKeyboardHook();
   try { globalShortcut.unregisterAll(); } catch { /* No registered accelerators. */ }
   lockShortcutRegistered = false;
@@ -767,6 +857,150 @@ function closeNotice() {
   noticeWindow = null;
 }
 
+/* ---------------- 浮层：顶部值日栏 / 右下角上下课提示 ---------------- */
+
+let dutyBarWindow = null;
+let quickToastWindow = null;
+let quickToastTimer = null;
+
+function overlayWindowOptions(width, height, x, y) {
+  return {
+    x, y, width, height,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    focusable: false,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  };
+}
+
+function loadOverlay(window, query) {
+  if (process.env.VITE_DEV_SERVER_URL) {
+    window.loadURL(`${process.env.VITE_DEV_SERVER_URL}/overlay.html?${new URLSearchParams(query).toString()}`);
+  } else {
+    window.loadFile(path.join(projectRoot, 'dist', 'overlay.html'), { query });
+  }
+}
+
+/** 值日小栏：屏幕顶部居中，17:50-18:00 显示，其余时间隐藏。 */
+function showDutyBar(payload) {
+  const text = String(payload?.text || '').trim();
+  if (!text) { hideDutyBar(); return { ok: false, error: '值日内容为空' }; }
+  const display = screen.getPrimaryDisplay().workArea;
+  const width = 760;
+  const height = 56;
+  if (dutyBarWindow && !dutyBarWindow.isDestroyed()) {
+    dutyBarWindow.webContents.send('overlay:update', { kind: 'duty-bar', text });
+    return { ok: true };
+  }
+  dutyBarWindow = new BrowserWindow(overlayWindowOptions(
+    Math.round(display.x + (display.width - width) / 2), display.y + 8, width, height,
+  ));
+  dutyBarWindow.setAlwaysOnTop(true, 'screen-saver');
+  dutyBarWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  loadOverlay(dutyBarWindow, { kind: 'duty-bar', text });
+  dutyBarWindow.once('ready-to-show', () => { if (dutyBarWindow && !dutyBarWindow.isDestroyed()) dutyBarWindow.show(); });
+  dutyBarWindow.on('closed', () => { dutyBarWindow = null; });
+  return { ok: true };
+}
+
+function hideDutyBar() {
+  if (dutyBarWindow && !dutyBarWindow.isDestroyed()) dutyBarWindow.destroy();
+  dutyBarWindow = null;
+}
+
+/** 右下角提示：3 秒自动收回，可带“弹出U盘”“退出PPT”等快捷按钮。 */
+function showQuickToast(payload) {
+  const text = String(payload?.text || '').trim();
+  if (!text) return { ok: false, error: '提示内容为空' };
+  const tone = ['bell', 'class', 'dismiss'].includes(payload?.tone) ? payload.tone : 'info';
+  const actions = Array.isArray(payload?.actions) ? payload.actions.slice(0, 2).map((action) => ({
+    id: String(action?.id || ''), label: String(action?.label || '').slice(0, 12),
+  })).filter((action) => action.id && action.label) : [];
+  if (quickToastWindow && !quickToastWindow.isDestroyed()) quickToastWindow.destroy();
+  quickToastWindow = null;
+  const display = screen.getPrimaryDisplay().workArea;
+  const width = 300;
+  const height = actions.length ? 104 : 58;
+  quickToastWindow = new BrowserWindow(overlayWindowOptions(
+    display.x + display.width - width - 20, display.y + display.height - height - 20, width, height,
+  ));
+  quickToastWindow.setAlwaysOnTop(true, 'screen-saver');
+  quickToastWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  loadOverlay(quickToastWindow, { kind: 'quick', text, tone, actions: JSON.stringify(actions) });
+  quickToastWindow.once('ready-to-show', () => { if (quickToastWindow && !quickToastWindow.isDestroyed()) quickToastWindow.show(); });
+  quickToastWindow.on('closed', () => { quickToastWindow = null; });
+  clearTimeout(quickToastTimer);
+  quickToastTimer = setTimeout(() => {
+    if (quickToastWindow && !quickToastWindow.isDestroyed()) quickToastWindow.destroy();
+    quickToastWindow = null;
+  }, 3000);
+  return { ok: true };
+}
+
+function closeQuickToast() {
+  if (quickToastWindow && !quickToastWindow.isDestroyed()) quickToastWindow.destroy();
+  quickToastWindow = null;
+  clearTimeout(quickToastTimer);
+}
+
+/** PowerPoint 是否正在放映（最多 5 秒缓存一次，避免频繁起进程）。 */
+let pptStatusCache = { value: false, at: 0 };
+function isPptPresenting() {
+  if (process.platform !== 'win32') return false;
+  const now = Date.now();
+  if (now - pptStatusCache.at < 5000) return pptStatusCache.value;
+  pptStatusCache = { value: false, at: now };
+  try {
+    const output = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', path.join(__dirname, 'ppt-control.ps1'), '-Mode', 'detect'],
+    { encoding: 'utf8', windowsHide: true, timeout: 6000 });
+    pptStatusCache = { value: String(output || '').trim() === '1', at: Date.now() };
+  } catch {
+    pptStatusCache = { value: false, at: Date.now() };
+  }
+  return pptStatusCache.value;
+}
+
+function exitPptPresentation() {
+  if (process.platform !== 'win32') return { ok: false, error: '当前不是 Windows' };
+  try {
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', path.join(__dirname, 'ppt-control.ps1'), '-Mode', 'exit'],
+    { encoding: 'utf8', windowsHide: true, timeout: 6000 });
+    pptStatusCache = { value: false, at: Date.now() };
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+}
+
+function ejectUsbDrive(driveLetter) {
+  if (process.platform !== 'win32') return { ok: false, error: '当前不是 Windows' };
+  const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+    '-File', path.join(__dirname, 'usb-eject.ps1')];
+  if (driveLetter) args.push('-DriveLetter', String(driveLetter));
+  try {
+    const output = execFileSync('powershell.exe', args, { encoding: 'utf8', windowsHide: true, timeout: 10000 });
+    const count = Number(String(output || '0').trim()) || 0;
+    return count > 0 ? { ok: true, count } : { ok: false, error: '没有找到可弹出的可移动磁盘' };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+}
+
 function getLockBackground() {
   const configured = String(store?.settings?.lockBackground || '').trim();
   if (!configured) return { dataUrl: null, source: '' };
@@ -829,7 +1063,7 @@ function registerIpc() {
         if (error) return { ok: false, error };
       }
       for (const key of settings.usbKeys || []) {
-        const error = validateUsbKey(key) || validateUsbKeyDevice(key, usbDrives);
+        const error = validateUsbKey(key);
         if (error) return { ok: false, error };
       }
       const nextSettings = deepMerge(store.settings, settings);
@@ -838,6 +1072,8 @@ function registerIpc() {
       }
       nextSettings.usbKeys = (settings.usbKeys || []).map((key) => ({
         ...key,
+        volumeLabel: String(key.volumeLabel || '').trim(),
+        capacity: String(key.capacity || '').trim(),
         driveLetter: normalizeDriveLetter(key.driveLetter),
         serialNumber: String(key.serialNumber || '').trim(),
       }));
@@ -865,6 +1101,7 @@ function registerIpc() {
       const nextStore = { ...store, settings: nextSettings };
       writeJsonAtomic(storePath, nextStore);
       store = nextStore;
+      applyWindowLevel(currentWindowLevel());
       if (store.settings.students !== undefined) studentError = '';
       touchAuth();
       syncLotteryWithUsb();
@@ -885,6 +1122,16 @@ function registerIpc() {
       requireUnlocked();
       store.overrides = pruneExpiredOverrides(data.overrides || [], effectiveNow(store.settings));
       store.announcements = Array.isArray(data.announcements) ? data.announcements : [];
+      if (Array.isArray(data.discipline)) {
+        store.discipline = data.discipline.filter((item) => item && typeof item.id === 'string')
+          .map((item) => ({
+            id: String(item.id), kind: item.kind === 'reward' ? 'reward' : 'punishment',
+            studentIds: Array.isArray(item.studentIds) ? item.studentIds.map(Number).filter(Number.isFinite) : [],
+            studentNames: Array.isArray(item.studentNames) ? item.studentNames.map(String) : [],
+            items: Array.isArray(item.items) ? item.items.map(String) : [],
+            createdAt: String(item.createdAt || new Date().toISOString()),
+          }));
+      }
       saveStore();
       touchAuth();
       return { ok: true };
@@ -908,6 +1155,29 @@ function registerIpc() {
   });
 
   ipcMain.handle('usb:refresh', () => refreshUsb());
+  ipcMain.handle('usb:watch', (_event, active) => { setUsbWatchRequested(active); return refreshUsb(); });
+  ipcMain.handle('usb:eject', (_event, driveLetter) => ejectUsbDrive(driveLetter));
+  ipcMain.handle('overlay:duty-bar', (_event, payload) => showDutyBar(payload));
+  ipcMain.handle('overlay:hide-duty-bar', () => { hideDutyBar(); return { ok: true }; });
+  ipcMain.handle('overlay:quick', (_event, payload) => showQuickToast(payload));
+  ipcMain.handle('overlay:close-quick', () => { closeQuickToast(); return { ok: true }; });
+  ipcMain.handle('overlay:action', (_event, actionId) => {
+    const id = String(actionId || '');
+    if (id === 'eject-usb') {
+      const result = ejectUsbDrive();
+      closeQuickToast();
+      return result;
+    }
+    if (id === 'exit-ppt') {
+      const result = exitPptPresentation();
+      closeQuickToast();
+      return result;
+    }
+    closeQuickToast();
+    return { ok: false, error: '未知操作' };
+  });
+  ipcMain.handle('ppt:status', () => ({ presenting: isPptPresenting() }));
+  ipcMain.handle('ppt:exit', () => exitPptPresentation());
 
   ipcMain.handle('data:backup', async () => {
     try {
@@ -983,6 +1253,7 @@ function registerIpc() {
     }
   });
   ipcMain.handle('window:get-ignore-mouse', () => ignoreMouseEnabled);
+  ipcMain.handle('window:level', () => { applyWindowLevel(currentWindowLevel()); return { ok: true }; });
   ipcMain.handle('window:set-focusable', (_event, focusable) => {
     if (testMode || !mainWindow || mainWindow.isDestroyed()) return;
     // WS_EX_NOACTIVATE can swallow every mouse-down after Windows resume.
@@ -1051,6 +1322,48 @@ function registerIpc() {
   });
 }
 
+/**
+ * 浮窗层级：
+ *   top     —— 默认置顶（screen-saver 层级，覆盖普通窗口）。
+ *   desktop —— 不置顶，固定在桌面上方：退回桌面即可看到，又不会挡住其它窗口。
+ */
+/** 侧边栏始终置顶；浮窗桌面层由各卡片独立控制。窗口层级只在没有任何置顶浮窗时降级。 */
+function currentWindowLevel() {
+  const cards = store?.layout?.cards || {};
+  const detached = Object.values(cards).filter((card) => card && card.open && card.detached);
+  if (detached.length && detached.every((card) => card.windowLevel === 'desktop')) return 'desktop';
+  return 'top';
+}
+
+function applyWindowLevel(level) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    if (level === 'desktop') {
+      mainWindow.setAlwaysOnTop(false);
+      mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+      mainWindow.setSkipTaskbar(true);
+      mainWindow.moveBottom();
+    } else {
+      mainWindow.setAlwaysOnTop(true, 'screen-saver');
+      mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    }
+  } catch {
+    // 窗口可能正在销毁，忽略即可。
+  }
+}
+
+/** Win+D（显示桌面）会最小化普通窗口；桌面层浮窗需要立即恢复并沉回桌面。 */
+function protectDesktopLevel() {
+  if (!mainWindow || mainWindow.isDestroyed() || currentWindowLevel() !== 'desktop') return;
+  try {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.setSkipTaskbar(true);
+    mainWindow.moveBottom();
+  } catch {
+    // 窗口可能正在销毁，忽略即可。
+  }
+}
+
 function createWindow() {
   const workArea = screen.getPrimaryDisplay().workArea;
   mainWindow = new BrowserWindow({
@@ -1085,7 +1398,8 @@ function createWindow() {
   mainWindow.removeMenu();
   // Keep the accessible document title without copying it into the native caption.
   mainWindow.on('page-title-updated', event => event.preventDefault());
-  if (!testMode) mainWindow.setAlwaysOnTop(true, 'screen-saver');
+  mainWindow.on('minimize', () => { setTimeout(protectDesktopLevel, 120); });
+  if (!testMode) applyWindowLevel(currentWindowLevel());
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (url !== mainWindow.webContents.getURL()) event.preventDefault();
@@ -1140,9 +1454,7 @@ app.whenReady().then(async () => {
   powerMonitor.on('resume', recoverMainWindowInput);
   powerMonitor.on('unlock-screen', recoverMainWindowInput);
   startUsbWatcher();
-  await refreshUsb();
-  usbPollTimer = setInterval(() => { void refreshUsb(); }, 2500);
-  usbPollTimer.unref();
+  updateUsbWatch();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
@@ -1165,5 +1477,6 @@ app.on('before-quit', () => {
     usbWatcher = null;
   }
   stopKeyboardHook();
+  stopLockTopmostHelper();
   try { globalShortcut.unregisterAll(); } catch { /* App is exiting. */ }
 });

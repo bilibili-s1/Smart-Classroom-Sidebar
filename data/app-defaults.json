@@ -6,14 +6,20 @@
     "classNumber": "1",
     "badgeText": "校徽",
     "gaokaoTarget": "2032-06-07T09:00",
-    "weekParity": { "referenceDate": "2026-09-07", "referenceParity": "odd" },
+    "weekParity": {
+      "referenceDate": "2026-09-07",
+      "referenceParity": "odd"
+    },
     "theme": "light",
     "fontScale": 1,
     "sidebarWidth": 104,
     "sidebarHeight": 104,
     "cardScale": 1,
     "cardOpacity": 0.98,
-    "simulation": { "enabled": false, "dateTime": "2026-09-07T08:10" },
+    "simulation": {
+      "enabled": false,
+      "dateTime": "2026-09-07T08:10"
+    },
     "courseDetails": {},
     "fixedCourseOverrides": {},
     "courseColors": {
@@ -51,36 +57,126 @@
     "studentGenders": {},
     "preparationBellMinutes": 2,
     "periodTimes": {
-      "1": { "start": "08:00", "end": "08:40" },
-      "2": { "start": "08:50", "end": "09:30" },
-      "3": { "start": "09:40", "end": "10:20" },
-      "4": { "start": "10:30", "end": "11:10" },
-      "5": { "start": "11:20", "end": "11:45" },
-      "6": { "start": "13:30", "end": "14:10" },
-      "7": { "start": "14:20", "end": "15:00" },
-      "8": { "start": "15:10", "end": "15:55" },
-      "9": { "start": "16:05", "end": "16:45" },
-      "10": { "start": "16:55", "end": "17:10" },
-      "11": { "start": "18:00", "end": "18:50" },
-      "12": { "start": "19:00", "end": "19:50" }
+      "1": {
+        "start": "08:00",
+        "end": "08:40"
+      },
+      "2": {
+        "start": "08:50",
+        "end": "09:30"
+      },
+      "3": {
+        "start": "09:40",
+        "end": "10:20"
+      },
+      "4": {
+        "start": "10:30",
+        "end": "11:10"
+      },
+      "5": {
+        "start": "11:20",
+        "end": "11:45"
+      },
+      "6": {
+        "start": "13:30",
+        "end": "14:10"
+      },
+      "7": {
+        "start": "14:20",
+        "end": "15:00"
+      },
+      "8": {
+        "start": "15:10",
+        "end": "15:55"
+      },
+      "9": {
+        "start": "16:05",
+        "end": "16:45"
+      },
+      "10": {
+        "start": "16:55",
+        "end": "17:10"
+      },
+      "11": {
+        "start": "18:00",
+        "end": "18:50"
+      },
+      "12": {
+        "start": "19:00",
+        "end": "19:50"
+      }
     },
     "saturdayCourses": [
-      { "period": 1, "course": "物理", "start": "08:00", "end": "08:40" },
-      { "period": 2, "course": "物理", "start": "08:50", "end": "09:30" },
-      { "period": 3, "course": "数学", "start": "09:40", "end": "10:20" },
-      { "period": 4, "course": "数学", "start": "10:30", "end": "11:10" },
-      { "period": 5, "course": "英语听力", "start": "11:50", "end": "12:10" },
-      { "period": 6, "course": "语文", "start": "12:10", "end": "12:50" },
-      { "period": 7, "course": "英语", "start": "13:00", "end": "13:40" }
+      {
+        "period": 1,
+        "course": "物理",
+        "start": "08:00",
+        "end": "08:40"
+      },
+      {
+        "period": 2,
+        "course": "物理",
+        "start": "08:50",
+        "end": "09:30"
+      },
+      {
+        "period": 3,
+        "course": "数学",
+        "start": "09:40",
+        "end": "10:20"
+      },
+      {
+        "period": 4,
+        "course": "数学",
+        "start": "10:30",
+        "end": "11:10"
+      },
+      {
+        "period": 5,
+        "course": "英语听力",
+        "start": "11:50",
+        "end": "12:10"
+      },
+      {
+        "period": 6,
+        "course": "语文",
+        "start": "12:10",
+        "end": "12:50"
+      },
+      {
+        "period": 7,
+        "course": "英语",
+        "start": "13:00",
+        "end": "13:40"
+      }
     ],
     "periods": [],
     "sundayCourses": [],
     "countdowns": [
-      { "id": "gaokao", "name": "高考倒计时", "target": "2001-06-07T09:00", "showCountdown": true, "notify": false, "popupSeconds": 10 },
-      { "id": "zhongkao", "name": "中考倒计时", "target": "2001-06-14T09:00", "showCountdown": true, "notify": false, "popupSeconds": 10 }
+      {
+        "id": "gaokao",
+        "name": "高考倒计时",
+        "target": "2001-06-07T09:00",
+        "showCountdown": true,
+        "notify": false,
+        "popupSeconds": 10
+      },
+      {
+        "id": "zhongkao",
+        "name": "中考倒计时",
+        "target": "2001-06-14T09:00",
+        "showCountdown": true,
+        "notify": false,
+        "popupSeconds": 10
+      }
     ],
     "reminders": [
-      { "id": "hygiene", "time": "12:20", "text": "检查地面卫生", "enabled": true }
+      {
+        "id": "hygiene",
+        "time": "12:20",
+        "text": "检查地面卫生",
+        "enabled": true
+      }
     ],
     "lockOptions": {
       "autoUnlockAt": "",
@@ -91,21 +187,82 @@
     },
     "classInfoBarVisible": true,
     "statusIndicatorVisible": true,
-    "dayOverrides": []
+    "windowLevel": "top",
+    "sidebarHeightRatio": 1,
+    "dayOverrides": [],
+    "rewardItems": [],
+    "punishmentItems": [
+      "下课禁足",
+      "不做喜欢的事情",
+      "自修课不写作业",
+      "做试卷",
+      "名字公示",
+      "贴照片",
+      "写反思",
+      "抄n遍"
+    ]
   },
   "layout": {
     "position": "left",
     "collapsed": false,
     "scheduleView": "day",
     "cards": {
-      "schedule": { "open": true, "detached": false, "x": 136, "y": 96, "collapsed": false },
-      "current": { "open": false, "detached": false, "x": 540, "y": 100, "collapsed": false },
-      "duty": { "open": false, "detached": false, "x": 540, "y": 160, "collapsed": false },
-      "notices": { "open": false, "detached": false, "x": 540, "y": 220, "collapsed": false },
-      "lock": { "open": false, "detached": false, "x": 540, "y": 280, "collapsed": false },
-      "lottery": { "open": false, "detached": false, "x": 540, "y": 340, "collapsed": false }
+      "schedule": {
+        "open": true,
+        "detached": false,
+        "x": 136,
+        "y": 96,
+        "collapsed": false
+      },
+      "current": {
+        "open": false,
+        "detached": false,
+        "x": 540,
+        "y": 100,
+        "collapsed": false
+      },
+      "duty": {
+        "open": false,
+        "detached": false,
+        "x": 540,
+        "y": 160,
+        "collapsed": false
+      },
+      "notices": {
+        "open": false,
+        "detached": false,
+        "x": 540,
+        "y": 220,
+        "collapsed": false
+      },
+      "discipline": {
+        "open": false,
+        "detached": false,
+        "x": 540,
+        "y": 250,
+        "collapsed": false
+      },
+      "lock": {
+        "open": false,
+        "detached": false,
+        "x": 540,
+        "y": 280,
+        "collapsed": false
+      },
+      "lottery": {
+        "open": false,
+        "detached": false,
+        "x": 540,
+        "y": 340,
+        "collapsed": false
+      }
     },
-    "lotteryBall": { "visible": true, "x": -1, "y": 140, "expanded": false }
+    "lotteryBall": {
+      "visible": true,
+      "x": -1,
+      "y": 140,
+      "expanded": false
+    }
   },
   "overrides": [],
   "announcements": [

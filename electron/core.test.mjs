@@ -6,7 +6,8 @@ const {
   normalizeDriveLetter,
   isAllowedDrive,
   validateUsbKey,
-  validateUsbKeyDevice,
+  parseCapacity,
+  capacityMatches,
   findMatchingUsb,
   usbKeyMatchesDrive,
   createPassword,
@@ -20,30 +21,37 @@ const {
   CURRENT_STORE_VERSION,
 } = require('./core.cjs');
 
-test('C: 永远不能作为 U 盘钥匙，D: 只在可移动盘时可登记', () => {
-  assert.equal(isAllowedDrive('C:'), false);
-  assert.equal(isAllowedDrive('d:'), true);
-  assert.equal(isAllowedDrive('E:'), true);
+test('U 盘登记改为卷标/容量/序列号三项，至少填两项且不校验盘符', () => {
   assert.equal(normalizeDriveLetter('e'), 'E:');
-  assert.ok(validateUsbKey({ volumeLabel: 'KEY', driveLetter: 'C:' }));
-  assert.equal(validateUsbKey({ volumeLabel: 'KEY', driveLetter: 'D:' }), null);
-  assert.equal(validateUsbKey({ volumeLabel: 'KEY', driveLetter: 'E:' }), null);
-  assert.equal(validateUsbKeyDevice({ volumeLabel: 'KEY', driveLetter: 'D:' },
-    [{ driveLetter: 'D:', driveType: 'REMOVABLE', registerable: true }]), null);
-  assert.ok(validateUsbKeyDevice({ volumeLabel: 'KEY', driveLetter: 'D:' },
-    [{ driveLetter: 'D:', driveType: 'FIXED', registerable: false }]));
+  assert.ok(validateUsbKey({ volumeLabel: '' }));
+  assert.ok(validateUsbKey({ volumeLabel: 'KEY' }), '只填一项应拒绝');
+  assert.equal(validateUsbKey({ volumeLabel: 'KEY', capacity: '16GB' }), null);
+  assert.equal(validateUsbKey({ volumeLabel: 'KEY', serialNumber: 'SERIAL-A' }), null);
+  assert.equal(validateUsbKey({ capacity: '16GB', serialNumber: 'SERIAL-A' }), null);
+  assert.ok(validateUsbKey({ volumeLabel: 'KEY', capacity: '不是容量' }));
 });
 
-test('U 盘必须同时匹配卷标和盘符，支持多个钥匙', () => {
+test('容量按十进制/二进制换算，误差在 8% 内视为同一块盘', () => {
+  assert.equal(parseCapacity('16GB'), 16000000000);
+  assert.equal(parseCapacity('500MB'), 500000000);
+  assert.equal(capacityMatches('16GB', 15900000000), true);
+  assert.equal(capacityMatches('16GB', 15200000000), true);
+  assert.equal(capacityMatches('16GB', 8000000000), false);
+  assert.equal(capacityMatches('', 15900000000), false);
+});
+
+test('匹配只看填写过的项，任意盘符的可移动 U 盘都能命中，支持多个钥匙', () => {
   const keys = [
-    { volumeLabel: 'CLASS-KEY', driveLetter: 'E:' },
-    { volumeLabel: 'BACKUP-KEY', driveLetter: 'F:' },
+    { volumeLabel: 'CLASS-KEY', capacity: '16GB', serialNumber: 'SERIAL-A' },
+    { volumeLabel: 'BACKUP-KEY', capacity: '32GB', serialNumber: 'SERIAL-B' },
   ];
-  assert.equal(findMatchingUsb(keys, [{ volumeLabel: 'CLASS-KEY', driveLetter: 'E:' }]).length, 1);
-  assert.equal(findMatchingUsb(keys, [{ volumeLabel: 'class-key', driveLetter: 'e:' }]).length, 1);
-  assert.equal(findMatchingUsb(keys, [{ volumeLabel: 'CLASS-KEY', driveLetter: 'F:' }]).length, 0);
-  assert.equal(findMatchingUsb(keys, [{ volumeLabel: 'OTHER', driveLetter: 'E:' }]).length, 0);
-  assert.equal(findMatchingUsb(keys, [{ volumeLabel: 'CLASS-KEY', driveLetter: 'E:' }, { volumeLabel: 'BACKUP-KEY', driveLetter: 'F:' }]).length, 2);
+  const classKey = { driveLetter: 'E:', volumeLabel: 'CLASS-KEY', serialNumber: 'SERIAL-A', capacityBytes: 15900000000 };
+  assert.equal(findMatchingUsb(keys, [classKey]).length, 1);
+  assert.equal(findMatchingUsb(keys, [{ ...classKey, volumeLabel: 'class-key' }]).length, 1);
+  assert.equal(findMatchingUsb(keys, [{ ...classKey, driveLetter: 'F:' }]).length, 1, '盘符不同也应命中');
+  assert.equal(findMatchingUsb(keys, [{ ...classKey, serialNumber: 'SERIAL-Z' }]).length, 0);
+  assert.equal(findMatchingUsb(keys, [{ ...classKey, capacityBytes: 4000000000 }]).length, 0);
+  assert.equal(findMatchingUsb(keys, [classKey, { driveLetter: 'F:', volumeLabel: 'BACKUP-KEY', serialNumber: 'SERIAL-B', capacityBytes: 32000000000 }]).length, 2);
 });
 
 test('密码只保存盐与 scrypt 哈希，错误密码不能通过', () => {
@@ -68,15 +76,31 @@ test('默认配置合并不会丢失新增设置项', () => {
   assert.deepEqual(merged, { theme: 'light', nested: { a: 9, b: 2 }, list: [1] });
 });
 
-test('带序列号的 U 盘钥匙按卷标加序列号匹配，旧钥匙仍按盘符加卷标匹配', () => {
+test('只填两项时只校验那两项，未填的项不参与匹配', () => {
   const keys = [
-    { id: 'a', name: 'a', volumeLabel: 'CLASS-KEY', driveLetter: 'E:', serialNumber: 'SERIAL-A' },
-    { id: 'b', name: 'b', volumeLabel: 'OLD-KEY', driveLetter: 'F:', serialNumber: '' },
+    { id: 'a', name: 'a', volumeLabel: 'CLASS-KEY', serialNumber: 'SERIAL-A' },
+    { id: 'b', name: 'b', capacity: '32GB', serialNumber: 'SERIAL-B' },
   ];
   assert.equal(usbKeyMatchesDrive(keys[0], { driveLetter: 'G:', volumeLabel: 'CLASS-KEY', serialNumber: 'SERIAL-A' }), true);
   assert.equal(usbKeyMatchesDrive(keys[0], { driveLetter: 'E:', volumeLabel: 'CLASS-KEY', serialNumber: 'SERIAL-B' }), false);
-  assert.equal(usbKeyMatchesDrive(keys[1], { driveLetter: 'F:', volumeLabel: 'OLD-KEY', serialNumber: '' }), true);
+  assert.equal(usbKeyMatchesDrive(keys[1], { driveLetter: 'F:', volumeLabel: 'OTHER', serialNumber: 'SERIAL-B', capacityBytes: 31900000000 }), true);
+  assert.equal(usbKeyMatchesDrive(keys[1], { driveLetter: 'F:', volumeLabel: 'OTHER', serialNumber: 'SERIAL-B', capacityBytes: 8000000000 }), false);
   assert.equal(findMatchingUsb(keys, [{ driveLetter: 'G:', volumeLabel: 'CLASS-KEY', serialNumber: 'SERIAL-A' }]).length, 1);
+});
+
+test('插着的 U 盘偶尔读不到容量或卷标时不失配，避免设置反复锁定/解锁', () => {
+  const key = { id: 'a', name: 'a', volumeLabel: 'CLASS-KEY', capacity: '16GB', serialNumber: 'SERIAL-A' };
+  const full = { driveLetter: 'E:', volumeLabel: 'CLASS-KEY', serialNumber: 'SERIAL-A', capacityBytes: 15900000000 };
+  assert.equal(usbKeyMatchesDrive(key, full), true);
+  // 单次枚举容量读不到（GetDiskFreeSpaceEx 失败）时，卷标+序列号仍应匹配。
+  assert.equal(usbKeyMatchesDrive(key, { ...full, capacityBytes: 0 }), true);
+  // 卷标读不到时，序列号+容量仍应匹配。
+  assert.equal(usbKeyMatchesDrive(key, { ...full, volumeLabel: '' }), true);
+  // 序列号读不到时，卷标+容量仍应匹配。
+  assert.equal(usbKeyMatchesDrive(key, { ...full, serialNumber: '' }), true);
+  // 但读到的字段明确不一致时必须拒绝。
+  assert.equal(usbKeyMatchesDrive(key, { ...full, serialNumber: 'OTHER' }), false);
+  assert.equal(usbKeyMatchesDrive(key, { ...full, capacityBytes: 4000000000 }), false);
 });
 
 test('旧版本配置升级后保留原有数据并补齐新增字段', () => {

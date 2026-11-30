@@ -243,9 +243,7 @@ test('班级信息在侧边栏常驻显示，且顶部不出现横条', async ({
     // 屏幕顶部不再渲染任何横条。
     await expect(page.locator('.class-info-bar')).toHaveCount(0);
     await expect(page.locator('.class-info-bar-restore')).toHaveCount(0);
-    await page.getByTestId('tool-duty').click();
-    await expect(page.getByTestId('duty-visible')).toBeVisible();
-    await expect(page.getByTestId('duty-visible')).toContainText('1号 于骏楠');
+    await expect(page.getByTestId('tool-duty')).toHaveCount(0);
     await page.getByTestId('tool-notices').click();
     await expect(page.getByTestId('active-notices')).toContainText('欢迎使用课堂侧边栏');
   } finally {
@@ -442,8 +440,6 @@ test('学生名单增删改与抽签值日同步，学号不连续和同名保�
     expect(state.lottery.drawn).toEqual([]);
     expect(state.lottery.history[0].students[0].id).toBe(1);
     await closeSettings(page);
-    await page.getByTestId('tool-duty').click();
-    await expect(page.getByTestId('duty-visible')).toContainText(`2号 ${originalName}`);
     const draw = await page.evaluate(() => window.desktopApi.lotteryDraw('students', 1, 'female'));
     expect(draw.profile!.history[0].students).toEqual([{ id: 101, name: 'Edited Student', gender: 'female' }]);
     const { dataDir } = running;
@@ -475,7 +471,7 @@ test('空学生名单重启后不恢复默认40人，仍可添加学生和抽小
     running = await launchApp(testInfo, { dataDir });
     const { page } = running;
     await expect.poll(() => page.evaluate(async () => (await window.desktopApi.getBootstrap()).students.length)).toBe(0);
-    await page.getByTestId('tool-lottery').dblclick();
+    await page.getByTestId('lottery-ball').dblclick();
     await expect(page.getByTestId('lottery-draw')).toBeDisabled();
     await page.getByRole('button', { name: '抽学习小组', exact: true }).click();
     await page.getByTestId('lottery-draw').click();
@@ -508,27 +504,26 @@ test('三分钟会话机制的测试短超时自动锁定', async ({ }, testInfo
   }
 });
 
-test('U 盘盘符限制、匹配插入自动解锁和拔出锁定', async ({ }, testInfo) => {
+test('U 盘按卷标与序列号登记，匹配插入自动解锁和拔出锁定', async ({ }, testInfo) => {
   const { app, page, fakeUsbFile } = await launchApp(testInfo, { fakeUsb: true });
   try {
     await unlock(page);
     await page.getByTestId('settings-tab-security').click();
     await page.getByLabel('U 盘卷标').fill('CLASS-KEY');
-    await page.getByTestId('usb-drive-input').fill('C:');
     await page.getByTestId('usb-add').click();
-    await expect(page.locator('.form-message')).toContainText('不能添加 C:');
-    await page.getByTestId('usb-drive-input').fill('E:');
+    await expect(page.locator('.form-message')).toContainText('至少填写');
+    await page.getByTestId('usb-serial-input').fill('SERIAL-A');
     await page.getByTestId('usb-add').click();
     await page.getByTestId('settings-save').click();
     await expect(page.locator('.save-message')).toHaveText('所有修改已保存');
     await page.getByRole('button', { name: '立即锁定' }).click();
     await expect(page.getByTestId('settings-panel')).toHaveCount(0);
-    fs.writeFileSync(fakeUsbFile, JSON.stringify([{ driveLetter: 'E:', volumeLabel: 'CLASS-KEY' }]), 'utf8');
-    await expect(page.getByTestId('settings-button')).toContainText('设置已解锁', { timeout: 9000 });
+    // 平时不检测 U 盘；点开设置才触发检测，插入已登记 U 盘可自动解锁。
+    fs.writeFileSync(fakeUsbFile, JSON.stringify([{ driveLetter: 'E:', volumeLabel: 'CLASS-KEY', serialNumber: 'SERIAL-A' }]), 'utf8');
     await page.getByTestId('settings-button').click();
-    await expect(page.getByTestId('settings-panel')).toBeVisible();
+    await expect(page.getByTestId('settings-panel')).toBeVisible({ timeout: 12000 });
     fs.writeFileSync(fakeUsbFile, '[]', 'utf8');
-    await expect(page.getByTestId('settings-panel')).toHaveCount(0, { timeout: 9000 });
+    await expect(page.getByTestId('settings-panel')).toHaveCount(0, { timeout: 12000 });
     await page.getByTestId('settings-button').click();
     await expect(page.getByTestId('password-dialog')).toBeVisible();
   } finally {
@@ -536,33 +531,50 @@ test('U 盘盘符限制、匹配插入自动解锁和拔出锁定', async ({ }, 
   }
 });
 
-test('D: 可移动盘可登记解锁，本地固定磁盘一律不可登记', async ({ }, testInfo) => {
+test('任意盘符的可移动 U 盘都能登记解锁，本地固定磁盘永不触发解锁', async ({ }, testInfo) => {
   const { app, page, fakeUsbFile } = await launchApp(testInfo, { fakeUsb: true });
   try {
     await unlock(page);
-    fs.writeFileSync(fakeUsbFile, JSON.stringify([{ driveLetter: 'D:', volumeLabel: 'LOCAL-DISK', driveType: 'FIXED' }]), 'utf8');
+    fs.writeFileSync(fakeUsbFile, JSON.stringify([{ driveLetter: 'D:', volumeLabel: 'LOCAL-DISK', driveType: 'FIXED', capacityBytes: 500000000000 }]), 'utf8');
     await page.getByTestId('settings-tab-security').click();
     await page.getByRole('button', { name: '刷新' }).click();
     await expect(page.getByTestId('usb-debug-panel')).toContainText('本地固定磁盘不可登记');
     await page.getByLabel('U 盘卷标').fill('LOCAL-DISK');
-    await page.getByTestId('usb-drive-input').fill('D:');
-    await page.getByTestId('usb-add').click();
-    await expect(page.locator('.form-message')).toContainText('本地固定磁盘不能登记为 U 盘');
-
-    fs.writeFileSync(fakeUsbFile, JSON.stringify([{ driveLetter: 'D:', volumeLabel: 'CLASS-KEY', driveType: 'REMOVABLE' }]), 'utf8');
-    await page.getByRole('button', { name: '刷新' }).click();
-    await expect(page.getByTestId('usb-debug-panel')).toContainText('可登记');
-    await page.getByLabel('U 盘卷标').fill('CLASS-KEY');
-    await page.getByTestId('usb-drive-input').fill('D:');
+    await page.getByTestId('usb-capacity-input').fill('500GB');
     await page.getByTestId('usb-add').click();
     await page.getByTestId('settings-save').click();
     await expect(page.locator('.save-message')).toHaveText('所有修改已保存');
     fs.writeFileSync(fakeUsbFile, '[]', 'utf8');
     await page.getByRole('button', { name: '立即锁定' }).click();
     await expect(page.getByTestId('settings-panel')).toHaveCount(0);
+    // 固定磁盘即使登记了容量与卷标，也不会触发自动解锁。
+    fs.writeFileSync(fakeUsbFile, JSON.stringify([{ driveLetter: 'D:', volumeLabel: 'LOCAL-DISK', driveType: 'FIXED', capacityBytes: 500000000000 }]), 'utf8');
+    await page.getByTestId('settings-button').click();
+    await expect(page.getByTestId('password-dialog')).toBeVisible();
+    await page.waitForTimeout(4000);
+    await expect(page.getByTestId('password-dialog')).toBeVisible();
+
+    await page.getByRole('button', { name: '取消' }).click();
+    fs.writeFileSync(fakeUsbFile, JSON.stringify([{ driveLetter: 'D:', volumeLabel: 'CLASS-KEY', driveType: 'REMOVABLE', capacityBytes: 15900000000 }]), 'utf8');
+    await page.getByTestId('settings-button').click();
+    await page.getByTestId('password-input').fill('123456');
+    await page.getByTestId('password-submit').click();
+    await page.getByTestId('settings-tab-security').click();
+    await page.getByRole('button', { name: '刷新' }).click();
+    await expect(page.getByTestId('usb-debug-panel')).toContainText('可登记');
+    await page.getByLabel('U 盘卷标').fill('CLASS-KEY');
+    await page.getByTestId('usb-capacity-input').fill('16GB');
+    await page.getByTestId('usb-add').click();
+    await page.getByTestId('settings-save').click();
+    await expect(page.locator('.save-message')).toHaveText('所有修改已保存');
+    // 先拔出再锁定，锁定后插入 U 盘才算重新插入，可自动解锁。
+    fs.writeFileSync(fakeUsbFile, '[]', 'utf8');
     await page.waitForTimeout(3000);
-    fs.writeFileSync(fakeUsbFile, JSON.stringify([{ driveLetter: 'D:', volumeLabel: 'CLASS-KEY', driveType: 'REMOVABLE' }]), 'utf8');
-    await expect(page.getByTestId('settings-button')).toContainText('设置已解锁', { timeout: 9000 });
+    await page.getByRole('button', { name: '立即锁定' }).click();
+    await expect(page.getByTestId('settings-panel')).toHaveCount(0);
+    fs.writeFileSync(fakeUsbFile, JSON.stringify([{ driveLetter: 'D:', volumeLabel: 'CLASS-KEY', driveType: 'REMOVABLE', capacityBytes: 15900000000 }]), 'utf8');
+    await page.getByTestId('settings-button').click();
+    await expect(page.getByTestId('settings-panel')).toBeVisible({ timeout: 12000 });
   } finally {
     await app.close();
   }

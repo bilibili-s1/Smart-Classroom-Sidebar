@@ -53,6 +53,9 @@ html, body, #root { width: 100%; height: 100%; overflow: hidden; background: #16
 .lock-unlock-card > label { display: block; margin: 0 0 7px 2px; color: rgba(255, 255, 255, .7); font-size: .71rem; }
 .lock-password-display { min-height: 56px; padding: 0 16px; display: flex; align-items: center; border: 1px solid rgba(255, 255, 255, .27); border-radius: 13px; background: rgba(0, 0, 0, .2); color: #fff; font-size: 1.25rem; letter-spacing: .32em; overflow: hidden; }
 .lock-password-placeholder { color: rgba(255, 255, 255, .34); font-size: .82rem; letter-spacing: .04em; }
+.lock-keypad-head { margin-top: 10px; display: flex; justify-content: flex-end; }
+.lock-keypad-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); color: #dce8fb; font-size: .82rem; cursor: pointer; }
+.lock-keypad-toggle:hover { background: rgba(255, 255, 255, .16); }
 .lock-keypad { margin-top: 12px; display: flex; flex-direction: column; gap: 7px; }
 .keypad-rows { display: flex; flex-direction: column; gap: 7px; }
 .keypad-row { display: flex; gap: 6px; justify-content: center; }

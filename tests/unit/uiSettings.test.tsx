@@ -217,18 +217,14 @@ it('validates password confirmation and USB identity before saving a removable k
   await click(button('修改密码'));
   expect(api.changePassword).toHaveBeenCalledWith('old-fixture', 'new-fixture');
   expect((field('当前密码') as HTMLInputElement).value).toBe('');
-  await fill(byId('usb-drive-input'), 'C:');
-  await click(byId('usb-add'));
-  expect(el('.form-message').textContent).toContain('不能添加');
-  await fill(byId('usb-drive-input'), 'e:');
-  await click(byId('usb-add'));
-  expect(el('.form-message').textContent).toContain('请填写');
   await fill(field('U 盘卷标'), 'CLASS');
-  await fill(byId('usb-serial-input'), 'fixture');
+  await click(byId('usb-add'));
+  expect(el('.form-message').textContent).toContain('至少填写');
+  await fill(byId('usb-capacity-input'), '16GB');
   await click(byId('usb-add'));
   await click(byId('settings-save'));
   expect(api.updateSettings.mock.lastCall![0].usbKeys).toEqual([
-    expect.objectContaining({ driveLetter: 'E:', volumeLabel: 'CLASS', serialNumber: 'fixture' }),
+    expect.objectContaining({ volumeLabel: 'CLASS', capacity: '16GB' }),
   ]);
 });
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from 'react';
 import {
   BellRing,
   CalendarDays,
@@ -17,8 +17,8 @@ import { Sidebar } from './components/Sidebar';
 import { ToolCard } from './components/ToolCard';
 import { ScheduleCard } from './components/ScheduleCard';
 import { CurrentCard } from './components/CurrentCard';
-import { DutyCard } from './components/DutyCard';
 import { NoticeCard } from './components/NoticeCard';
+import { DisciplineCard } from './components/DisciplineCard';
 import { CourseDetailDialog } from './components/CourseDetailDialog';
 import { SettingsPanel } from './components/SettingsPanel';
 import { LotteryBall } from './components/LotteryBall';
@@ -45,6 +45,7 @@ import type {
   Bootstrap,
   CardLayout,
   CourseOccurrence,
+  DisciplineRecord,
   LotteryFilter,
   LotteryKind,
   LotteryProfile,
@@ -63,6 +64,7 @@ const DEFAULT_LAYOUT: AppLayout = {
     schedule: { open: true, detached: false, x: 136, y: 96, collapsed: false },
     current: { open: false, detached: false, x: 540, y: 100, collapsed: false },
     duty: { open: false, detached: false, x: 540, y: 160, collapsed: false },
+    discipline: { open: false, detached: false, x: 540, y: 190, collapsed: false },
     notices: { open: false, detached: false, x: 540, y: 220, collapsed: false },
     lock: { open: false, detached: false, x: 540, y: 280, collapsed: false },
     lottery: { open: false, detached: false, x: 540, y: 340, collapsed: false },
@@ -70,12 +72,17 @@ const DEFAULT_LAYOUT: AppLayout = {
   lotteryBall: { visible: true, x: -1, y: 140, expanded: false },
 };
 
-const CARD_TOOLS: ToolId[] = ['schedule', 'current', 'duty', 'notices'];
+const CARD_TOOLS: ToolId[] = ['schedule', 'current', 'notices', 'discipline'];
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
 
 const toolMeta = {
   schedule: { title: '课程表', icon: CalendarDays },
   current: { title: '当前 / 下一节', icon: Clock3 },
   duty: { title: '值日班务', icon: ClipboardCheck },
+  discipline: { title: '奖惩', icon: ClipboardCheck },
   notices: { title: '班级通知', icon: BellRing },
   lock: { title: '锁定电脑', icon: LockKeyhole },
   lottery: { title: '抽签球', icon: Dices },
@@ -91,11 +98,18 @@ export default function App() {
   const [usbDrives, setUsbDrives] = useState<UsbDrive[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const settingsOpenRef = useRef(false);
+  const passwordOpenRef = useRef(false);
   const [selectedCourse, setSelectedCourse] = useState<CourseOccurrence | null>(null);
   const [reminder, setReminder] = useState<{ key: string; text: string; kind: string } | null>(null);
   const [toast, setToast] = useState('');
+  const [disciplineRecords, setDisciplineRecords] = useState<DisciplineRecord[]>([]);
   const lastReminder = useRef('');
   const lastNotice = useRef('');
+  const classAlerts = useRef<Set<string>>(new Set());
+  const dragExpand = useRef<{ startX: number; startY: number; moved: boolean } | null>(null);
+  const suppressExpandClick = useRef(false);
+  const [expandOffset, setExpandOffset] = useState<{ x: number; y: number } | null>(null);
   const ignoreMouse = useRef<boolean | null>(null);
   const capturedPointer = useRef<{ target: Element; id: number } | null>(null);
 
@@ -124,13 +138,23 @@ export default function App() {
       setLotteryProfile(value.lottery);
       setAuth(value.auth);
       setUsbDrives(value.usbDrives);
+      setDisciplineRecords((value.store as AppStore).discipline || []);
       if (value.studentError) showToast(`学生名单校验失败：${value.studentError}`);
     }).catch((error) => setLoadError(error.message || '无法读取本地数据'));
     const offAuth = window.desktopApi.onAuthChanged((value) => {
       setAuth(value);
       if (!value.unlocked) setSettingsOpen(false);
-      if (value.unlocked && value.source === 'usb') showToast('已识别课堂 U 盘钥匙，设置自动解锁');
       if (!value.unlocked && value.source === 'none') setPasswordOpen(false);
+      // 插入已登记 U 盘时，若正在等待解锁，直接进入设置，不再弹出提示。
+      if (value.unlocked && value.source === 'usb') {
+        const wasWaiting = settingsOpenRef.current || passwordOpenRef.current;
+        setPasswordOpen(false);
+        passwordOpenRef.current = false;
+        if (wasWaiting) {
+          settingsOpenRef.current = true;
+          setSettingsOpen(true);
+        }
+      }
     });
     const offUsb = window.desktopApi.onUsbChanged(setUsbDrives);
     const offLottery = window.desktopApi.onLotteryChanged((value) => setLotteryProfile(value));
@@ -149,9 +173,12 @@ export default function App() {
   const dayCourses = useMemo(() => bootstrap && store && effectiveCourses && effectiveTimetable
     ? getCoursesForDate(dateKey(now), effectiveTimetable, effectiveCourses, store.settings.weekParity, store.overrides, now, store.settings.dayOverrides)
     : [], [bootstrap, store, effectiveCourses, effectiveTimetable, dateKey(now), now.getHours(), now.getMinutes()]);
-  const duty = store ? getDutyInfo(dateKey(now), now, store.settings.duty, students) : null;
-  const activeAnnouncements = store ? getActiveAnnouncements(store.announcements, now) : [];
-  const classStatus: ClassStatus = useMemo(() => getClassStatus(dayCourses, now), [dayCourses, now]);
+  const minuteKey = `${dateKey(now)}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const duty = useMemo(() => store ? getDutyInfo(dateKey(now), now, store.settings.duty, students) : null,
+    [store?.settings.duty, students, minuteKey]);
+  const activeAnnouncements = useMemo(() => store ? getActiveAnnouncements(store.announcements, now) : [],
+    [store?.announcements, minuteKey]);
+  const classStatus: ClassStatus = useMemo(() => getClassStatus(dayCourses, now), [dayCourses, minuteKey]);
 
   useEffect(() => {
     if (!store || !bootstrap) return;
@@ -178,6 +205,56 @@ export default function App() {
     }
   }, [now.getHours(), now.getMinutes(), store?.settings.reminders]);
 
+  // U 盘按需检测：只有打开设置、等待解锁或展开抽签窗口时才枚举设备；
+  // 锁屏状态下由主进程自行检测。平时不常驻轮询。
+  const lotteryExpanded = Boolean(store?.layout.lotteryBall.expanded);
+  const wantUsbWatch = settingsOpen || passwordOpen || lotteryExpanded;
+  useEffect(() => {
+    void window.desktopApi.setUsbWatch(wantUsbWatch);
+  }, [wantUsbWatch]);
+
+  // 值日小栏：17:50-18:00 在屏幕顶部显示，其余时段隐藏；侧边栏收起或进托盘时同样显示。
+  useEffect(() => {
+    const inWindow = Boolean(duty?.dutyWindow);
+    const text = inWindow
+      ? [duty?.monitorName ? `值日班长 ${duty.monitorName}` : '', ...(duty?.students || [])].filter(Boolean).join(' · ')
+      : '';
+    if (text) void window.desktopApi.showDutyBar({ text });
+    else void window.desktopApi.hideDutyBar();
+  }, [duty?.dutyWindow, duty?.monitorName, duty?.students.join('|')]);
+
+  // 上下课提示：预备铃、上课、下课各弹一次右下角小提示，3 秒自动收回。
+  useEffect(() => {
+    if (!dayCourses.length) return;
+    const clock = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const day = dateKey(now);
+    for (const course of dayCourses) {
+      const fired = (kind: string) => `${day}-${course.id}-${kind}`;
+      if (course.preparationBell && course.preparationBell === clock && !classAlerts.current.has(fired('bell'))) {
+        classAlerts.current.add(fired('bell'));
+        void window.desktopApi.showQuickToast({ text: '马上要上课了，请准备好课本', tone: 'bell' });
+      }
+      if (course.start === clock && !classAlerts.current.has(fired('start'))) {
+        classAlerts.current.add(fired('start'));
+        void window.desktopApi.getPptStatus().then(({ presenting }) => {
+          if (presenting) return;
+          void window.desktopApi.showQuickToast({ text: '上课了', tone: 'class' });
+        });
+      }
+      if (course.end === clock && !classAlerts.current.has(fired('end'))) {
+        classAlerts.current.add(fired('end'));
+        void window.desktopApi.showQuickToast({
+          text: '下课了！',
+          tone: 'dismiss',
+          actions: [
+            { id: 'eject-usb', label: '弹出U盘' },
+            { id: 'exit-ppt', label: '退出PPT' },
+          ],
+        });
+      }
+    }
+  }, [now.getHours(), now.getMinutes(), dayCourses]);
+
   // 悬浮层默认不抢焦点，避免点击抽签球时把 PPT 等前台窗口切到后台；打开设置时恢复可聚焦。
   useEffect(() => {
     const needsFocus = settingsOpen || passwordOpen || Boolean(selectedCourse);
@@ -198,6 +275,7 @@ export default function App() {
   function updateCard(id: ToolId, patch: Partial<CardLayout>, persist = true) {
     if (!store) return;
     updateLayout({ ...store.layout, cards: { ...store.layout.cards, [id]: { ...store.layout.cards[id], ...patch } } }, persist);
+    if ('windowLevel' in patch) void window.desktopApi.syncWindowLevel();
   }
 
   function openTool(id: ToolId, detached: boolean) {
@@ -240,7 +318,7 @@ export default function App() {
     const activeOverrides = pruneExpiredOverrides(overrides, now);
     const settingsResult = await window.desktopApi.updateSettings(settings);
     if (!settingsResult.ok) { showToast(settingsResult.error || '设置保存失败'); return false; }
-    const dataResult = await window.desktopApi.updateData({ overrides: activeOverrides, announcements });
+    const dataResult = await window.desktopApi.updateData({ overrides: activeOverrides, announcements, discipline: disciplineRecords });
     if (!dataResult.ok) { showToast(dataResult.error || '课表数据保存失败'); return false; }
     const layout = { ...store.layout, position };
     setStore({ ...store, settings, overrides: activeOverrides, announcements, layout });
@@ -258,8 +336,18 @@ export default function App() {
   }
 
   function openSettings() {
-    if (auth.unlocked) setSettingsOpen(true);
-    else setPasswordOpen(true);
+    if (auth.unlocked) {
+      settingsOpenRef.current = true;
+      setSettingsOpen(true);
+    } else {
+      passwordOpenRef.current = true;
+      setPasswordOpen(true);
+    }
+  }
+
+  function closeSettings() {
+    settingsOpenRef.current = false;
+    setSettingsOpen(false);
   }
 
   function onRestored(restored: AppStore) {
@@ -317,6 +405,41 @@ export default function App() {
   const ballX = store.layout.lotteryBall.x < 0 ? window.innerWidth - 126 : store.layout.lotteryBall.x;
   const ballY = store.layout.lotteryBall.y;
 
+  // 收起后的展开按钮：左右侧沿边上下移动，上方沿顶边左右移动。
+  const expandPosition = store.layout.position;
+  const expandSaved = store.layout.expandButton;
+  const expandValue = expandOffset ?? expandSaved;
+  const expandStyle: CSSProperties = expandPosition === 'top'
+    ? { left: Math.max(0, expandValue?.x ?? window.innerWidth - 120), top: 0 }
+    : { left: expandPosition === 'left' ? 0 : Math.max(0, window.innerWidth - 70), top: Math.max(0, expandValue?.y ?? 30) };
+
+  function onExpandPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
+    dragExpand.current = { startX: event.clientX, startY: event.clientY, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function onExpandPointerMove(event: React.PointerEvent<HTMLButtonElement>) {
+    const drag = dragExpand.current;
+    if (!drag) return;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    drag.moved = true;
+    setExpandOffset(expandPosition === 'top'
+      ? { x: clamp((expandSaved?.x ?? window.innerWidth - 120) + dx, 0, window.innerWidth - 110), y: 0 }
+      : { x: 0, y: clamp((expandSaved?.y ?? 30) + dy, 0, Math.max(0, window.innerHeight - 90)) });
+  }
+
+  function onExpandPointerUp(event: React.PointerEvent<HTMLButtonElement>) {
+    const drag = dragExpand.current;
+    dragExpand.current = null;
+    if (!drag?.moved || !store) return;
+    suppressExpandClick.current = true;
+    setTimeout(() => { suppressExpandClick.current = false; }, 120);
+    const offset = expandOffset;
+    if (offset) updateLayout({ ...store.layout, collapsed: true, expandButton: offset });
+  }
+
   return (
     <div
       className={`app-root theme-${store.settings.theme} position-${store.layout.position} ${bootstrap.testMode ? 'test-mode' : ''}`}
@@ -327,7 +450,17 @@ export default function App() {
       onMouseLeave={bootstrap.alphaHitTest ? undefined : () => { if (!isDragging()) routeMouse(true); }}
     >
       {store.layout.collapsed ? (
-        <button className={`expand-sidebar expand-${store.layout.position}`} onClick={() => updateLayout({ ...store.layout, collapsed: false })} data-interactive="true" data-testid="expand-sidebar">
+        <button
+          className={`expand-sidebar expand-${store.layout.position}`}
+          style={expandStyle}
+          onClick={() => { if (suppressExpandClick.current) return; updateLayout({ ...store.layout, collapsed: false }); }}
+          onPointerDown={onExpandPointerDown}
+          onPointerMove={onExpandPointerMove}
+          onPointerUp={onExpandPointerUp}
+          data-interactive="true"
+          data-testid="expand-sidebar"
+          title="拖动可沿边缘移动，点击展开侧边栏"
+        >
           {store.layout.position === 'top' ? <ChevronUp size={25} /> : store.layout.position === 'left' ? <PanelLeftOpen size={25} /> : <PanelRightOpen size={25} />}<span>展开</span>
         </button>
       ) : (
@@ -369,8 +502,26 @@ export default function App() {
           >
             {id === 'schedule' && <ScheduleCard now={now} realNow={realNow} timetable={effectiveTimetable!} courses={effectiveCourses} settings={store.settings} overrides={store.overrides} view={store.layout.scheduleView} onViewChange={(scheduleView) => updateLayout({ ...store.layout, scheduleView })} onOpenCourse={setSelectedCourse} />}
             {id === 'current' && <CurrentCard now={now} timetable={effectiveTimetable!} courses={effectiveCourses} settings={store.settings} overrides={store.overrides} />}
-            {id === 'duty' && <DutyCard now={now} settings={store.settings.duty} students={students} />}
             {id === 'notices' && <NoticeCard now={now} announcements={store.announcements} />}
+            {id === 'discipline' && <DisciplineCard
+              settings={store.settings} students={students} records={disciplineRecords}
+              unlocked={auth.unlocked} onUnlock={openSettings}
+              onCreate={(record) => {
+                const next = [record, ...disciplineRecords];
+                setDisciplineRecords(next);
+                void window.desktopApi.updateData({ overrides: store.overrides, announcements: store.announcements, discipline: next });
+                showToast('奖惩记录已保存');
+              }}
+              onDelete={(recordId) => {
+                const next = disciplineRecords.filter(item => item.id !== recordId);
+                setDisciplineRecords(next);
+                void window.desktopApi.updateData({ overrides: store.overrides, announcements: store.announcements, discipline: next });
+              }}
+              onUpdateItems={(itemKind, items) => {
+                const updated = { ...store.settings, [itemKind === 'reward' ? 'rewardItems' : 'punishmentItems']: items } as AppSettings;
+                void saveSettings(updated, store.overrides, store.announcements, store.layout.position);
+              }}
+            />}
           </ToolCard>
         );
       })}
@@ -404,8 +555,8 @@ export default function App() {
       {reminder && <div className={`class-reminder ${reminder.kind}`} data-interactive="true" role="status"><Clock3 size={28} /><strong>{reminder.text}</strong></div>}
       {toast && <div className="global-toast" data-interactive="true">{toast}<button onClick={() => setToast('')}><X size={17} /></button></div>}
       {selectedCourse && <CourseDetailDialog course={selectedCourse} detail={effectiveCourses.courseDetails[selectedCourse.course]} onClose={() => setSelectedCourse(null)} />}
-      {passwordOpen && <PasswordDialog onCancel={() => setPasswordOpen(false)} onSuccess={(value) => { setAuth(value); setPasswordOpen(false); setSettingsOpen(true); }} />}
-      {settingsOpen && <SettingsPanel store={store} timetable={bootstrap.timetable} courses={bootstrap.courses} students={students} now={now} usbDrives={usbDrives} dataPath={bootstrap.dataPath} onSaved={saveSettings} onClose={() => setSettingsOpen(false)} onLock={async () => { setAuth(await window.desktopApi.lockSettings()); setSettingsOpen(false); }} onResetLayout={resetLayout} onRestored={onRestored} />}
+      {passwordOpen && <PasswordDialog onCancel={() => { passwordOpenRef.current = false; setPasswordOpen(false); }} onSuccess={(value) => { setAuth(value); passwordOpenRef.current = false; setPasswordOpen(false); settingsOpenRef.current = true; setSettingsOpen(true); }} />}
+      {settingsOpen && <SettingsPanel store={store} timetable={bootstrap.timetable} courses={bootstrap.courses} students={students} now={now} usbDrives={usbDrives} dataPath={bootstrap.dataPath} onSaved={saveSettings} onClose={closeSettings} onLock={async () => { setAuth(await window.desktopApi.lockSettings()); settingsOpenRef.current = false; setSettingsOpen(false); }} onResetLayout={resetLayout} onRestored={onRestored} />}
     </div>
   );
 }

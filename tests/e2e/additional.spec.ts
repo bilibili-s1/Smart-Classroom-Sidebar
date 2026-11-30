@@ -63,11 +63,11 @@ async function closeSettings(page: Page) {
   await expect(page.getByTestId('settings-panel')).toHaveCount(0);
 }
 
-async function addUsbKey(page: Page, values: { volume: string; serial: string; drive: string; name: string }) {
+async function addUsbKey(page: Page, values: { volume: string; serial: string; capacity?: string; name: string }) {
   await page.getByTestId('settings-tab-security').click();
   await page.getByLabel('钥匙名称').fill(values.name);
   await page.getByLabel('U 盘卷标').fill(values.volume);
-  await page.getByTestId('usb-drive-input').fill(values.drive);
+  if (values.capacity) await page.getByTestId('usb-capacity-input').fill(values.capacity);
   await page.getByTestId('usb-serial-input').fill(values.serial);
   await page.getByTestId('usb-add').click();
 }
@@ -181,16 +181,17 @@ test('密码解锁后连续双击打开全部浮窗，收回抽签球后仍可�
     const button = (await page.getByTestId('tool-schedule').boundingBox())!;
     await parkCursor(Math.round(button.x + button.width / 2), Math.round(button.y + button.height / 2));
     await expect.poll(ignore).toBe(false); // recover without any renderer mousemove
-    for (const id of ['schedule', 'current', 'duty', 'notices', 'lottery']) {
+    for (const id of ['schedule', 'current', 'notices']) {
       await page.getByTestId(`tool-${id}`).dblclick();
     }
-    await expect(page.locator('.tool-card.is-detached')).toHaveCount(4);
+    await page.getByTestId('lottery-ball').dblclick();
+    await expect(page.locator('.tool-card.is-detached')).toHaveCount(3);
     await page.getByTestId('lottery-draw').click();
     await expect(page.locator('.result-student')).toHaveCount(1);
     await page.getByTestId('lottery-collapse').click();
     await page.getByRole('button', { name: '收起侧边栏' }).click();
     await page.getByTestId('expand-sidebar').click();
-    for (const id of ['notices', 'duty', 'current', 'schedule']) {
+    for (const id of ['notices', 'current', 'schedule']) {
       await page.locator(`.${id}-card .close-button`).click();
     }
     await expect(page.locator('.tool-card')).toHaveCount(0);
@@ -201,7 +202,7 @@ test('登记 U 盘插入自动解锁且拔出后不重新锁定', async ({}, tes
   const { app, page, fakeUsbFile } = await launchApp(testInfo, { fakeUsb: true });
   try {
     await unlock(page);
-    await addUsbKey(page, { name: '锁定钥匙', volume: 'LOCK-KEY', serial: 'LOCK-SERIAL', drive: 'E:' });
+    await addUsbKey(page, { name: '锁定钥匙', volume: 'LOCK-KEY', serial: 'LOCK-SERIAL' });
     await page.getByTestId('settings-save').click();
     await expect(page.locator('.save-message')).toHaveText('所有修改已保存');
     await closeSettings(page);
@@ -260,14 +261,14 @@ test('U 盘抽签档案按卷标和序列号分别恢复', async ({}, testInfo) 
   const { app, page, fakeUsbFile } = await launchApp(testInfo, { fakeUsb: true });
   try {
     await unlock(page);
-    await addUsbKey(page, { name: '课堂 A 盘', volume: 'CLASS-A', serial: 'SERIAL-A', drive: 'E:' });
-    await addUsbKey(page, { name: '课堂 B 盘', volume: 'CLASS-B', serial: 'SERIAL-B', drive: 'F:' });
+    await addUsbKey(page, { name: '课堂 A 盘', volume: 'CLASS-A', serial: 'SERIAL-A' });
+    await addUsbKey(page, { name: '课堂 B 盘', volume: 'CLASS-B', serial: 'SERIAL-B' });
     await page.getByTestId('settings-save').click();
     await expect(page.locator('.save-message')).toHaveText('所有修改已保存');
     await closeSettings(page);
 
     fs.writeFileSync(fakeUsbFile, JSON.stringify([{ driveLetter: 'E:', volumeLabel: 'CLASS-A', serialNumber: 'SERIAL-A' }]), 'utf8');
-    await page.getByTestId('tool-lottery').dblclick();
+    await page.getByTestId('lottery-ball').dblclick();
     await expect(page.getByTestId('lottery-window')).toBeVisible();
     await expect(page.locator('.lottery-profile-status')).toContainText('SERIAL-A', { timeout: 9000 });
     await page.getByTestId('lottery-count').fill('3');
@@ -346,7 +347,7 @@ test('设置十一栏齐全且关于页显示版本、协议与联系方式', as
     await expect(page.locator('.settings-nav button')).toHaveCount(expected.length);
     await page.getByTestId('settings-tab-about').click();
     await expect(page.getByTestId('about-panel')).toBeVisible();
-    await expect(page.getByTestId('about-version')).toHaveText('v1.2.2');
+    await expect(page.getByTestId('about-version')).toHaveText('v1.4.0');
     await expect(page.getByTestId('about-license')).toHaveText('GPL-3.0');
     await expect(page.getByTestId('about-email')).toHaveText('2696790695@qq.com');
     await expect(page.getByTestId('about-bilibili')).toHaveText('1811271842');
@@ -390,6 +391,46 @@ test('课程表可增删节次与周六周日课程，修改后重启仍保持',
     await expect(restarted.page.getByTestId('period-note-5')).toHaveValue('含眼保健操');
     await expect(restarted.page.getByTestId('weekend-0-course-0')).toHaveValue('数学');
     await expect(restarted.page.locator('.week-editor-row')).toHaveCount(12);
+  } finally {
+    await app.close();
+  }
+});
+
+test('值日时段弹出顶部小栏，锁屏键盘可收起与展开', async ({}, testInfo) => {
+  const { app, page } = await launchApp(testInfo);
+  try {
+    await unlock(page);
+    await page.getByTestId('settings-tab-time').click();
+    await page.getByTestId('simulation-enabled').click();
+    await page.getByTestId('simulation-datetime').fill('2026-09-07T17:55');
+    await page.getByTestId('settings-save').click();
+    await expect(page.locator('.save-message')).toHaveText('所有修改已保存');
+    const overlay = await app.waitForEvent('window', { timeout: 15000 });
+    await overlay.waitForSelector('[data-testid="duty-bar"]');
+    await expect(overlay.getByTestId('duty-bar-text')).toContainText('值日');
+  } finally {
+    await app.close();
+  }
+});
+
+test('锁屏键盘可收起与展开', async ({}, testInfo) => {
+  const { app, page } = await launchApp(testInfo);
+  try {
+    await unlock(page);
+    await setSimulation(page, '2026-09-07T07:55:00');
+    await closeSettings(page);
+    const lockWindowPromise = app.waitForEvent('window');
+    await page.getByTestId('tool-lock').click();
+    const lockPage = await lockWindowPromise;
+    await lockPage.waitForSelector('.lock-screen');
+    await expect(lockPage.locator('.lock-keypad')).toBeVisible();
+    await lockPage.getByTestId('lock-keypad-toggle').click();
+    await expect(lockPage.locator('.lock-keypad')).toHaveCount(0);
+    await lockPage.getByTestId('lock-keypad-toggle').click();
+    await expect(lockPage.locator('.lock-keypad')).toBeVisible();
+    // 通过主窗口解除锁定，避免锁屏页在 evaluate 过程中被销毁。
+    await page.evaluate(() => window.desktopApi.forceUnlockComputer());
+    await expect.poll(() => app.windows().length, { timeout: 10_000 }).toBe(1);
   } finally {
     await app.close();
   }

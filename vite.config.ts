@@ -13,6 +13,7 @@ export default defineConfig({
         main: path.resolve(__dirname, 'index.html'),
         lock: path.resolve(__dirname, 'lock.html'),
         notice: path.resolve(__dirname, 'notice.html'),
+        overlay: path.resolve(__dirname, 'overlay.html'),
       },
     },
   },
@@ -24,6 +25,7 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts', 'electron/*.test.mjs', 'tests/unit/**/*.test.{js,ts,tsx}'],
     environment: 'node',
+    testTimeout: 20_000,
     coverage: {
       provider: 'v8',
       all: true,

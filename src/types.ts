@@ -1,6 +1,7 @@
 export type WeekParity = 'odd' | 'even';
 export type SidebarPosition = 'left' | 'right' | 'top';
-export type ToolId = 'schedule' | 'current' | 'duty' | 'notices' | 'lock' | 'lottery';
+export type WindowLevel = 'top' | 'desktop';
+export type ToolId = 'schedule' | 'current' | 'duty' | 'notices' | 'discipline' | 'lock' | 'lottery';
 export type CourseStatus = 'current' | 'next' | 'future' | 'ended';
 export type Gender = '' | 'male' | 'female';
 export type SchoolGrade = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
@@ -62,8 +63,15 @@ export interface UsbKey {
   id: string;
   name: string;
   volumeLabel: string;
-  driveLetter: string;
+  capacity?: string;
   serialNumber?: string;
+  driveLetter?: string;
+  fileSystem?: string;
+  driveType?: string;
+  diskModel?: string;
+  hardwareSerial?: string;
+  pnpDeviceId?: string;
+  volumeGuid?: string;
 }
 
 export interface CountdownItem {
@@ -117,6 +125,7 @@ export interface AppSettings {
   fontScale: number;
   sidebarWidth: number;
   sidebarHeight: number;
+  sidebarHeightRatio: number;
   cardScale: number;
   cardOpacity: number;
   simulation: { enabled: boolean; dateTime: string };
@@ -139,7 +148,10 @@ export interface AppSettings {
   lockOptions: LockOptions;
   classInfoBarVisible: boolean;
   statusIndicatorVisible: boolean;
+  windowLevel: WindowLevel;
   dayOverrides: DayOverride[];
+  rewardItems: string[];
+  punishmentItems: string[];
 }
 
 export interface CardLayout {
@@ -148,6 +160,7 @@ export interface CardLayout {
   x: number;
   y: number;
   collapsed: boolean;
+  windowLevel?: 'top' | 'desktop';
 }
 
 export interface LotteryBallLayout {
@@ -163,6 +176,7 @@ export interface AppLayout {
   scheduleView: 'day' | 'week';
   cards: Record<ToolId, CardLayout>;
   lotteryBall: LotteryBallLayout;
+  expandButton?: { x: number; y: number };
 }
 
 export interface TemporaryOverride {
@@ -193,9 +207,19 @@ export interface Announcement {
   enabled: boolean;
 }
 
+export interface DisciplineRecord {
+  id: string;
+  kind: 'reward' | 'punishment';
+  studentIds: number[];
+  studentNames: string[];
+  items: string[];
+  createdAt: string;
+}
+
 export interface AppStore {
   version: number;
   settings: AppSettings;
+  discipline: DisciplineRecord[];
   layout: AppLayout;
   overrides: TemporaryOverride[];
   announcements: Announcement[];
@@ -234,6 +258,11 @@ export interface UsbDrive {
   driveType?: string;
   registerable?: boolean;
   reason?: string;
+  capacityBytes?: number;
+  diskModel?: string;
+  hardwareSerial?: string;
+  pnpDeviceId?: string;
+  volumeGuid?: string;
 }
 
 export interface NoticeRequest {
@@ -320,9 +349,10 @@ export interface DesktopApi {
   activity: () => Promise<void>;
   updateSettings: (settings: AppSettings) => Promise<{ ok: boolean; error?: string; warning?: string }>;
   updateLayout: (layout: AppLayout) => Promise<void>;
-  updateData: (data: { overrides: TemporaryOverride[]; announcements: Announcement[] }) => Promise<{ ok: boolean; error?: string }>;
+  updateData: (data: { overrides: TemporaryOverride[]; announcements: Announcement[]; discipline?: DisciplineRecord[] }) => Promise<{ ok: boolean; error?: string }>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<{ ok: boolean; error?: string }>;
   refreshUsb: () => Promise<UsbDrive[]>;
+  setUsbWatch: (active: boolean) => Promise<UsbDrive[]>;
   backup: () => Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>;
   restore: () => Promise<{ ok: boolean; store?: AppStore; canceled?: boolean; error?: string }>;
   hideToTray: () => Promise<void>;
@@ -344,10 +374,20 @@ export interface DesktopApi {
   getLotteryProfile: () => Promise<LotteryProfile>;
   showNotice: (notice: NoticeRequest) => Promise<void>;
   closeNotice: () => Promise<void>;
+  showDutyBar: (payload: { text: string }) => Promise<{ ok: boolean; error?: string }>;
+  hideDutyBar: () => Promise<{ ok: boolean }>;
+  showQuickToast: (payload: { text: string; tone?: 'bell' | 'class' | 'dismiss' | string; actions?: Array<{ id: string; label: string }> }) => Promise<{ ok: boolean; error?: string }>;
+  closeQuickToast: () => Promise<{ ok: boolean }>;
+  runOverlayAction: (actionId: string) => Promise<{ ok: boolean; error?: string }>;
+  getPptStatus: () => Promise<{ presenting: boolean }>;
+  exitPpt: () => Promise<{ ok: boolean; error?: string }>;
+  ejectUsb: (driveLetter?: string) => Promise<{ ok: boolean; count?: number; error?: string }>;
+  syncWindowLevel: () => Promise<{ ok: boolean }>;
   setWindowFocusable: (focusable: boolean) => Promise<void>;
   getMigrationNotes: () => Promise<string[]>;
   onAuthChanged: (callback: (auth: AuthState) => void) => () => void;
   onUsbChanged: (callback: (drives: UsbDrive[]) => void) => () => void;
+  onOverlayUpdate: (callback: (value: { kind: string; text: string }) => void) => () => void;
   onLotteryChanged: (callback: (profile: LotteryProfile) => void) => () => void;
   onLockChanged: (callback: (status: LockStatus) => void) => () => void;
 }

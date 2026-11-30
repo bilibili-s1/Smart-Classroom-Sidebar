@@ -46,7 +46,7 @@ it('所有年级的高考目标均为6月7日，按系统时间计算并在到�
 
 it('考试忽略配置年份与模拟时间，自定义倒计时仍显示最近一个', () => {
   const settings: AppSettings = { ...defaults.settings, grade: 12, theme: 'light',
-    weekParity: { referenceDate: '2026-09-07', referenceParity: 'odd' }, dayOverrides: [],
+    weekParity: { referenceDate: '2026-09-07', referenceParity: 'odd' }, dayOverrides: [], windowLevel: 'top', rewardItems: [], punishmentItems: [],
     countdowns: structuredClone(defaults.settings.countdowns) };
   const realNow = new Date(2026, 10, 29, 9);
   const simulatedNow = new Date(2040, 0, 1);
@@ -79,7 +79,7 @@ it('中考按初三毕业年级推算，配置月日时刻生效，拒绝不存�
 
 it('小学初中同时显示两种考试，高中仅高考，显示开关互不影响', () => {
   const settings: AppSettings = { ...defaults.settings, grade: 7, theme: 'light',
-    weekParity: { referenceDate: '2026-09-07', referenceParity: 'odd' }, dayOverrides: [],
+    weekParity: { referenceDate: '2026-09-07', referenceParity: 'odd' }, dayOverrides: [], windowLevel: 'top', rewardItems: [], punishmentItems: [],
     countdowns: structuredClone(defaults.settings.countdowns) };
   const now = new Date(2026, 10, 29);
   expect(getDisplayedCountdowns(settings, now, now).map(item => item.id)).toEqual(['zhongkao', 'gaokao']);
@@ -267,7 +267,7 @@ describe('晚自习、课堂状态与特殊日期', () => {
     const settings = { ...defaults.settings, periods: [
       { period: 1, name: '第一节课', start: '08:00', end: '08:40', preparationBell: null, note: '' },
       { period: 2, name: '第二节课', start: '08:50', end: '09:30', preparationBell: '08:48', note: '含眼保健操' },
-    ] } as AppSettings;
+    ], rewardItems: [], punishmentItems: [] } as unknown as AppSettings;
     const effective = getEffectivePeriods(timetable, settings);
     expect(effective).toHaveLength(2);
     expect(effective[1].note).toBe('含眼保健操');

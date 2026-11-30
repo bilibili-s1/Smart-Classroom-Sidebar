@@ -5,9 +5,8 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ClipboardCheck,
   Clock3,
-  Dices,
+  ClipboardCheck,
   LockKeyhole,
   Minimize2,
   Settings,
@@ -45,9 +44,8 @@ interface SidebarProps {
 const tools = [
   { id: 'schedule' as const, label: '今日课程', icon: CalendarDays },
   { id: 'current' as const, label: '当前 / 下一节', icon: Clock3 },
-  { id: 'duty' as const, label: '值日班务', icon: ClipboardCheck },
   { id: 'notices' as const, label: '班级通知', icon: BellRing },
-  { id: 'lottery' as const, label: '抽签球', icon: Dices },
+  { id: 'discipline' as const, label: '奖惩', icon: ClipboardCheck },
   { id: 'lock' as const, label: '锁定电脑', icon: LockKeyhole },
 ];
 
@@ -89,8 +87,10 @@ export function Sidebar({ settings, layout, now, realNow, auth, classStatus, ann
 
   return (
     <aside
-      className={`sidebar sidebar-${layout.position}`}
-      style={layout.position === 'top' ? { height: settings.sidebarHeight } : { width: settings.sidebarWidth }}
+      className={`sidebar sidebar-${layout.position} ${layout.position !== 'top' && settings.sidebarHeightRatio < 0.999 ? 'sidebar-short' : ''}`}
+      style={layout.position === 'top'
+        ? { height: settings.sidebarHeight }
+        : { width: settings.sidebarWidth, height: `${Math.round((settings.sidebarHeightRatio ?? 1) * 100)}%` }}
       data-interactive="true"
       data-testid="sidebar"
     >
@@ -117,10 +117,10 @@ export function Sidebar({ settings, layout, now, realNow, auth, classStatus, ann
         {tools.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
-            className={`tool-button ${layout.cards[id].open || (id === 'lottery' && layout.lotteryBall.visible) ? 'is-active' : ''} ${id === 'lock' ? 'lock-tool' : ''}`}
+            className={`tool-button ${layout.cards[id].open ? 'is-active' : ''} ${id === 'lock' ? 'lock-tool' : ''}`}
             onPointerDown={(event) => pointerDown(event, id)}
             onPointerUp={(event) => pointerUp(event, id)}
-            title={id === 'lock' ? '点击立即锁定课堂电脑' : id === 'lottery' ? '单击显示抽签球，双击展开完整窗口' : `${label}：单击贴边展开，双击浮窗`}
+            title={id === 'lock' ? '点击立即锁定课堂电脑' : `${label}：单击贴边展开，双击浮窗`}
             data-testid={`tool-${id}`}
           >
             <span className="tool-icon"><Icon size={25} strokeWidth={1.8} /></span>

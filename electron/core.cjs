@@ -18,36 +18,76 @@ function isRemovableDrive(drive) {
   return !type || type === 'REMOVABLE' || type === '2';
 }
 
+/** 容量文本转字节：支持 "16GB"、"16 G"、"14.9"、"500MB"。十进制 GB 与二进制 GiB 都能覆盖。 */
+function parseCapacity(text) {
+  const value = String(text || '').trim().toLowerCase().replace(/,/g, '');
+  if (!value) return 0;
+  const match = value.match(/^([\d.]+)\s*(kb|mb|gb|tb|k|m|g|t|b)?$/);
+  if (!match) return 0;
+  const amount = Number(match[1]);
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  const unit = match[2] || 'gb';
+  const factor = { b: 1, k: 1e3, kb: 1e3, m: 1e6, mb: 1e6, g: 1e9, gb: 1e9, t: 1e12, tb: 1e12 }[unit];
+  return Math.round(amount * factor);
+}
+
+/** 容量是否相同：允许 8% 或 0.3GB 的误差，兼容十进制标称与二进制显示。 */
+function capacityMatches(keyCapacity, driveBytes) {
+  const expected = parseCapacity(keyCapacity);
+  if (!expected || !Number(driveBytes)) return false;
+  const tolerance = Math.max(0.3e9, expected * 0.08);
+  return Math.abs(expected - Number(driveBytes)) <= tolerance;
+}
+
+/** 登记项至少要填两项标识（卷标 / 容量 / 序列号），最多允许一项留空。 */
 function validateUsbKey(key) {
-  if (!key || !String(key.volumeLabel || '').trim()) return '请填写 U 盘卷标';
-  if (!isAllowedDrive(key.driveLetter)) return '盘符无效：不能添加 C:；D: 仅在识别为可移动磁盘时可登记';
+  if (!key) return '请填写 U 盘信息';
+  const label = String(key.volumeLabel || '').trim();
+  const capacity = String(key.capacity || '').trim();
+  const serial = String(key.serialNumber || '').trim();
+  if (!label && !capacity && !serial) return '请至少填写 U 盘卷标、容量、序列号中的两项（最多留空一项）';
+  const filled = [label, capacity, serial].filter(Boolean).length;
+  if (filled < 2) return '请至少填写 U 盘卷标、容量、序列号中的两项（最多留空一项）';
+  if (capacity && !parseCapacity(capacity)) return '容量格式无效，例如 16GB';
   return null;
 }
 
-/** 已检测到该盘符时，拒绝把本地固定磁盘登记为 U 盘。 */
-function validateUsbKeyDevice(key, drives) {
-  if (!isAllowedDrive(key?.driveLetter)) return validateUsbKey(key);
-  const drive = (Array.isArray(drives) ? drives : [])
-    .find((item) => normalizeDriveLetter(item?.driveLetter) === normalizeDriveLetter(key.driveLetter));
-  if (drive && !isRemovableDrive(drive)) return '本地固定磁盘不能登记为 U 盘';
-  return null;
-}
-
+/**
+ * 只校验登记时填写过的项；未填写的项不参与匹配。
+ * 关键：区分「本次枚举读不到」与「明确不一致」。
+ * 读不到（卷标为空 / 容量为 0 / 序列号为空）只跳过该项，不算失败；
+ * 读到且不一致才算失败。否则 U 盘枚举偶尔读不到容量时，
+ * 整条钥匙会突然不匹配，导致设置窗口反复锁定/解锁闪烁。
+ */
 function usbKeyMatchesDrive(key, drive) {
-  const keySerial = String(key?.serialNumber || '').trim().toLocaleLowerCase();
-  const driveSerial = String(drive?.serialNumber || '').trim().toLocaleLowerCase();
-  const keyLabel = String(key?.volumeLabel || '').trim().toLocaleLowerCase();
+  if (!key || !drive) return false;
+  const keyLabel = String(key.volumeLabel || '').trim().toLocaleLowerCase();
   const driveLabel = String(drive?.volumeLabel || '').trim().toLocaleLowerCase();
-  if (keySerial && driveSerial) {
-    if (keySerial !== driveSerial) return false;
-    return !keyLabel || !driveLabel || keyLabel === driveLabel;
+  const keySerial = String(key.serialNumber || '').trim().toLocaleLowerCase();
+  const driveSerial = String(drive?.serialNumber || '').trim().toLocaleLowerCase();
+  const keyCapacity = String(key.capacity || '').trim();
+  let matched = 0;
+  let rejected = false;
+  if (keyLabel && driveLabel) {
+    if (keyLabel === driveLabel) matched += 1;
+    else rejected = true;
   }
-  return keyLabel === driveLabel && normalizeDriveLetter(key?.driveLetter) === normalizeDriveLetter(drive?.driveLetter);
+  if (keySerial && driveSerial) {
+    if (keySerial === driveSerial) matched += 1;
+    else rejected = true;
+  }
+  const driveBytes = Number(drive?.capacityBytes) || 0;
+  if (keyCapacity && driveBytes > 0) {
+    if (capacityMatches(keyCapacity, driveBytes)) matched += 1;
+    else rejected = true;
+  }
+  return !rejected && matched >= 2;
 }
 
 function findMatchingUsb(keys, drives) {
   const validKeys = Array.isArray(keys) ? keys.filter((key) => !validateUsbKey(key)) : [];
-  const available = Array.isArray(drives) ? drives : [];
+  // 本地固定磁盘不参与匹配，即便它出现在列表里也不会触发自动解锁。
+  const available = (Array.isArray(drives) ? drives : []).filter((drive) => isRemovableDrive(drive));
   return validKeys.filter((key) => available.some((drive) => usbKeyMatchesDrive(key, drive)));
 }
 
@@ -120,6 +160,7 @@ function normalizeUsbKeys(keys) {
     id: String(key?.id || ''),
     name: String(key?.name || ''),
     volumeLabel: String(key?.volumeLabel || '').trim(),
+    capacity: String(key?.capacity || '').trim(),
     driveLetter: normalizeDriveLetter(key?.driveLetter),
     serialNumber: String(key?.serialNumber || '').trim(),
   }));
@@ -219,6 +260,7 @@ function migrateStore(saved, defaults) {
   store.version = CURRENT_STORE_VERSION;
 
   store.settings.usbKeys = normalizeUsbKeys(store.settings.usbKeys);
+  if (!['top', 'desktop'].includes(store.settings.windowLevel)) store.settings.windowLevel = 'top';
   store.settings.studentGenders = store.settings.studentGenders || {};
   store.settings.courseColors = store.settings.courseColors || {};
   if (!Number.isInteger(store.settings.grade) || store.settings.grade < 1 || store.settings.grade > 12) {
@@ -329,7 +371,8 @@ module.exports = {
   isAllowedDrive,
   isRemovableDrive,
   validateUsbKey,
-  validateUsbKeyDevice,
+  parseCapacity,
+  capacityMatches,
   validateClassroomSettings,
   findMatchingUsb,
   createPassword,

@@ -36,6 +36,13 @@ public static class UsbNative {
 
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
   public static extern uint GetDriveType(string rootPathName);
+
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  public static extern bool GetDiskFreeSpaceEx(
+    string rootPathName,
+    out ulong freeBytesAvailableToCaller,
+    out ulong totalNumberOfBytes,
+    out ulong totalNumberOfFreeBytes);
 }
 "@
 }
@@ -48,6 +55,7 @@ function Get-UsbDriveInfo {
     $letter = [char]([int][char]'A' + $index)
     $root = "$letter`:\"
     $driveType = [UsbNative]::GetDriveType($root)
+    # 仅枚举可移动磁盘（U 盘 / 可移动硬盘）；C: 与其它本地固定磁盘天然被排除。
     if ($driveType -ne 2) { continue }
     $label = New-Object System.Text.StringBuilder 261
     $fileSystem = New-Object System.Text.StringBuilder 261
@@ -59,16 +67,21 @@ function Get-UsbDriveInfo {
     $serialText = if ($ok) { $serial.ToString('X8') } else { '' }
     $fsText = if ($ok) { $fileSystem.ToString().Trim() } else { '' }
     $drive = "$letter`:"
-    $registerable = ($drive -ne 'C:')
+    $freeToCaller = [uint64]0
+    $totalBytes = [uint64]0
+    $totalFree = [uint64]0
+    $sizeOk = [UsbNative]::GetDiskFreeSpaceEx($root, [ref]$freeToCaller, [ref]$totalBytes, [ref]$totalFree)
+    $capacityBytes = if ($sizeOk) { [int64]$totalBytes } else { 0 }
+    $registerable = $true
     $reason = ''
-    if (-not $registerable) { $reason = 'SYSTEM_DRIVE' }
-    elseif ((-not $volumeLabel) -and (-not $serialText)) { $reason = 'NO_IDENTITY' }
+    if ((-not $volumeLabel) -and (-not $serialText) -and ($capacityBytes -le 0)) { $reason = 'NO_IDENTITY' }
     $result += [PSCustomObject]@{
       driveLetter  = $drive
       volumeLabel  = $volumeLabel
       serialNumber = $serialText
       fileSystem   = $fsText
       driveType    = 'REMOVABLE'
+      capacityBytes = $capacityBytes
       registerable = $registerable
       reason       = $reason
     }

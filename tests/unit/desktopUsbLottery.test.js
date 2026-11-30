@@ -107,9 +107,14 @@ test('watcher buffers partial snapshots and suppresses duplicate notifications; 
     .mockImplementationOnce((_exe, _args, _options, callback) => callback(null,
       JSON.stringify({ DeviceID: 'f:', VolumeName: 'FALLBACK', VolumeSerialNumber: ' abc ' })));
   expect(await d.call('usb:refresh')).toMatchObject([{ driveLetter: 'F:', volumeLabel: 'FALLBACK', serialNumber: 'abc' }]);
-  d.commands.execFile.mockImplementationOnce((_exe, _args, _opts, cb) => cb(null, 'broken'));
+  // 只有打开设置或锁屏时才会持续检测：按需开启会启动监视，关闭后不再轮询。
+  await d.call('usb:watch', true);
   await vi.advanceTimersByTimeAsync(2500);
-  expect(d.state().usbDrives).toEqual([]);
+  expect(d.children.length).toBeGreaterThan(1);
+  await d.call('usb:watch', false);
+  const callsAfterStop = d.commands.execFile.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(d.commands.execFile.mock.calls.length).toBe(callsAfterStop);
 });
 
 test('saved local profile is normalized without following stale removable paths', async ({ onTestFinished }) => {

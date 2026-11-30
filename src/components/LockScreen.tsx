@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookOpen, CalendarDays, Clock3, MapPin, PackageCheck, ShieldAlert, ShieldCheck, UnlockKeyhole } from 'lucide-react';
+import { BookOpen, CalendarDays, ChevronDown, ChevronUp, Clock3, MapPin, PackageCheck, ShieldAlert, ShieldCheck, UnlockKeyhole } from 'lucide-react';
 import { LockKeypad } from './LockKeypad';
 import { getEffectiveCourseData } from '../data';
 import { DAY_NAMES, dateKey, formatClock, formatDuration, getCoursesForDate, getEffectiveTimetable, getSimulatedNow } from '../engine';
@@ -13,6 +13,7 @@ export function LockScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [unlocking, setUnlocking] = useState(false);
+  const [keypadVisible, setKeypadVisible] = useState(true);
 
   useEffect(() => {
     Promise.all([window.desktopApi.getBootstrap(), window.desktopApi.getLockBackground(), window.desktopApi.getLockStatus()])
@@ -115,7 +116,13 @@ export function LockScreen() {
             {password.length ? '•'.repeat(password.length) : <span className="lock-password-placeholder">请使用下方键盘输入密码</span>}
           </div>
           {error && <div className="lock-error" data-testid="lock-error">{error}</div>}
-          <LockKeypad value={password} onChange={(value) => { setPassword(value); setError(''); }} onSubmit={() => void submitPassword()} disabled={unlocking} />
+          <div className="lock-keypad-head">
+            <button className="lock-keypad-toggle" onClick={() => setKeypadVisible((value) => !value)} data-testid="lock-keypad-toggle">
+              {keypadVisible ? <ChevronDown size={20} /> : <ChevronUp size={20} />}
+              {keypadVisible ? '收起键盘' : '展开键盘'}
+            </button>
+          </div>
+          {keypadVisible && <LockKeypad value={password} onChange={(value) => { setPassword(value); setError(''); }} onSubmit={() => void submitPassword()} disabled={unlocking} />}
           <p className="lock-usb-hint">已登记的 U 盘插入后会自动解锁，拔出不会重新锁定。</p>
         </div>
       </section>

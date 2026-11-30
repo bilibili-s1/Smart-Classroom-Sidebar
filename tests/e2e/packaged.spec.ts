@@ -45,7 +45,7 @@ test('Windows 托盘恢复后三张贴边卡片同时接收点击，卡片外仍
     await page.getByTestId('hide-to-tray').click();
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())).toBe(false);
     await page.evaluate(() => window.desktopApi.showSidebar());
-    const ids = ['schedule', 'current', 'duty'];
+    const ids = ['schedule', 'current', 'notices'];
     for (const id of ids) {
       await page.getByTestId(`tool-${id}`).click();
       await expect(page.locator(`.${id}-card.is-docked`)).toBeVisible();

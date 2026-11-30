@@ -1,5 +1,5 @@
 import { useRef, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
-import { Minus, Plus, X } from 'lucide-react';
+import { Minus, Monitor, Pin, Plus, X } from 'lucide-react';
 import type { CardLayout, SidebarPosition } from '../types';
 
 interface ToolCardProps {
@@ -93,6 +93,17 @@ export function ToolCard({
           {layout.detached && <span className="floating-badge">浮窗</span>}
         </div>
         <div className="card-actions">
+          {layout.detached && (
+            <button
+              className={`icon-button small layer-button ${layout.windowLevel === 'desktop' ? 'is-desktop' : ''}`}
+              onClick={() => onChange({ windowLevel: layout.windowLevel === 'desktop' ? 'top' : 'desktop' }, true)}
+              aria-label={layout.windowLevel === 'desktop' ? '切换为置顶浮窗' : '切换为桌面层浮窗'}
+              title={layout.windowLevel === 'desktop' ? '当前桌面层：不遮挡其它窗口，点此改为置顶' : '当前置顶：点此改为桌面层（返回桌面仍可见）'}
+              data-testid={`card-layer-${title}`}
+            >
+              {layout.windowLevel === 'desktop' ? <Monitor size={18} /> : <Pin size={18} />}
+            </button>
+          )}
           <button className="icon-button small" onClick={() => onChange({ collapsed: !layout.collapsed })} aria-label={layout.collapsed ? '展开卡片内容' : '收起卡片内容'}>
             {layout.collapsed ? <Plus size={18} /> : <Minus size={18} />}
           </button>

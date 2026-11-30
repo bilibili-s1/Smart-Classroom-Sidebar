@@ -10,7 +10,7 @@ import timetable from '../../data/timetable.json';
 
 export function fixture(): Bootstrap {
   const data = structuredClone({
-    store: { ...defaults, version: 1, password: { salt: '', hash: '' } },
+    store: { ...defaults, version: 1, password: { salt: '', hash: '' }, discipline: [] },
     timetable, courses,
     students: [1, 2, 3].map(id => ({ id, name: `同学${id}`, gender: '' })),
     lottery: {
@@ -20,7 +20,7 @@ export function fixture(): Bootstrap {
     usbDrives: [], auth: { unlocked: false, source: 'none' },
     lock: { locked: true, hookActive: false, hookMessage: '测试状态', shortcutRegistered: false },
     testMode: true, alphaHitTest: false, platform: 'win32', dataPath: 'memory', studentError: '',
-  }) as Bootstrap;
+  }) as unknown as Bootstrap;
   return data;
 }
 
@@ -51,6 +51,12 @@ export function bridge(data = fixture()) {
     changePassword: vi.fn<DesktopApi['changePassword']>(ok),
     backup: vi.fn<DesktopApi['backup']>(), restore: vi.fn<DesktopApi['restore']>(), quit: vi.fn(),
     refreshUsb: vi.fn<DesktopApi['refreshUsb']>().mockResolvedValue([]),
+    setUsbWatch: vi.fn<DesktopApi['setUsbWatch']>().mockResolvedValue([]),
+    showDutyBar: vi.fn(ok), hideDutyBar: vi.fn(ok),
+    showQuickToast: vi.fn(ok), closeQuickToast: vi.fn(ok),
+    runOverlayAction: vi.fn(ok),
+    getPptStatus: vi.fn().mockResolvedValue({ presenting: false }),
+    exitPpt: vi.fn(ok), ejectUsb: vi.fn(ok),
     getLockStatus: vi.fn().mockResolvedValue(data.lock),
     getLockBackground: vi.fn().mockResolvedValue({ dataUrl: null, source: '' }),
     unlockComputerWithPassword: vi.fn<DesktopApi['unlockComputerWithPassword']>(ok),
@@ -63,6 +69,7 @@ export function bridge(data = fixture()) {
     onAuthChanged: auth.subscribe, onUsbChanged: usb.subscribe,
     onLotteryChanged: lottery.subscribe, onLockChanged: lock.subscribe,
     onPointerSample: pointerSample.subscribe,
+    onOverlayUpdate: vi.fn(() => () => {}),
   } satisfies Partial<DesktopApi>;
   vi.stubGlobal('desktopApi', api);
   return { api, auth, usb, lottery, lock, pointerSample };

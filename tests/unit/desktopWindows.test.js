@@ -145,7 +145,7 @@ test('topmost guard corrects drift until the earlier of two unlock deadlines', a
 test('hook messages, exits and shortcuts control only the simulated overlay', async ({ onTestFinished }) => {
   const d = await desktop(onTestFinished, { production: true });
   d.trays[0].menu.find((entry) => entry.label === '锁定电脑').click();
-  const hook = d.children[1];
+  const hook = d.children.filter((child) => child.args?.some((arg) => String(arg).includes('lock-keyboard-hook.ps1'))).pop();
   hook.stdout.emit('data', 'ERROR: denied\n');
   expect(d.call('lock:get-status')).toMatchObject({ locked: true, hookActive: false, hookMessage: expect.stringContaining('denied') });
   hook.stdout.emit('data', 'READY\n');
@@ -156,7 +156,7 @@ test('hook messages, exits and shortcuts control only the simulated overlay', as
   d.shortcuts.get('Control+Shift+Alt+B')();
   expect(d.windows[1].isDestroyed()).toBe(true);
   d.call('lock:start');
-  const next = d.children[2];
+  const next = d.children.filter((child) => child.args?.some((arg) => String(arg).includes('lock-keyboard-hook.ps1'))).pop();
   next.emit('error', Error('not available'));
   expect(d.call('lock:get-status').hookMessage).toContain('not available');
   next.stdout.emit('data', 'FORCE_EXIT');

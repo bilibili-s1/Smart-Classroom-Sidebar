@@ -23,7 +23,7 @@ it('PPT 正在放映时不弹出上课提示', async () => {
   api.getPptStatus.mockResolvedValue({ presenting: true });
   await render();
   await tick(50);
-  expect(api.showQuickToast).not.toHaveBeenCalled();
+  expect(api.showNotice).not.toHaveBeenCalled();
 });
 
 it('上课时弹出上课提示', async () => {
@@ -32,7 +32,7 @@ it('上课时弹出上课提示', async () => {
   api.getPptStatus.mockResolvedValue({ presenting: false });
   await render();
   await tick(50);
-  const texts = (api.showQuickToast as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0].text);
+  const texts = (api.showNotice as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0].text);
   expect(texts).toContain('上课了');
 });
 
@@ -41,8 +41,8 @@ it('预备铃弹出准备课本提示', async () => {
   const { api } = bridge();
   await render();
   await tick(50);
-  const texts = (api.showQuickToast as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0].text);
-  expect(texts).toContain('马上要上课了，请准备好课本');
+  const calls = (api.showNotice as ReturnType<typeof vi.fn>).mock.calls;
+  expect(calls.map((call) => call[0].text)).toContain('马上要上课了，请准备好课本');
 });
 
 it('下课提示带弹出U盘按钮', async () => {
@@ -51,8 +51,8 @@ it('下课提示带弹出U盘按钮', async () => {
   api.refreshUsb.mockResolvedValue([{ driveLetter: 'E:', volumeLabel: 'CLASS', serialNumber: 'S1' }]);
   await render();
   await tick(50);
-  const dismiss = (api.showQuickToast as ReturnType<typeof vi.fn>).mock.calls.at(-1)!;
-  expect(dismiss[0].text).toBe('下课了！');
+  const dismiss = (api.showNotice as ReturnType<typeof vi.fn>).mock.calls.at(-1)!;
+  expect(dismiss[0].title).toBe('下课了！');
   expect(dismiss[0].actions).toEqual(expect.arrayContaining([
     expect.objectContaining({ id: 'eject-usb', label: '弹出U盘' }),
   ]));

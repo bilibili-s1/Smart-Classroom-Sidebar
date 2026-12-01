@@ -1,13 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, ChevronLeft, Gift, Plus, RotateCcw, ScrollText, Trash2, Zap } from 'lucide-react';
-import type { DisciplineRecord, Student } from '../types';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Award, ChevronLeft, Gift, KeyRound, ListChecks, Plus, RotateCcw, ScrollText, Trash2, Zap } from 'lucide-react';
+import type { AuthState, DisciplineRecord, Student } from '../types';
 
 interface Props {
   settings: { rewardItems: string[]; punishmentItems: string[] };
   students: Student[];
   records: DisciplineRecord[];
-  unlocked: boolean;
-  onUnlock: () => void;
+  auth: AuthState;
   onCreate: (record: DisciplineRecord) => void;
   onDelete: (id: string) => void;
   onUpdateItems: (kind: 'reward' | 'punishment', items: string[]) => void;
@@ -16,33 +15,62 @@ interface Props {
 type Step = 'list' | 'students' | 'choice' | 'pick' | 'wheel';
 
 const PUNISHMENT_DEFAULTS = ['下课禁足', '不做喜欢的事情', '自修课不写作业', '做试卷', '名字公示', '贴照片', '写反思', '抄n遍'];
+const WHEEL_SPIN_MS = 3200;
 
-/** 奖惩：列表 + 添加奖励/惩罚（学生多选 → 指定条目或圆形抽签盘）。 */
-export function DisciplineCard({ settings, students, records, unlocked, onUnlock, onCreate, onDelete, onUpdateItems }: Props) {
+/** 奖惩：列表 + 添加奖励/惩罚（每次需验证 → 学生多选 → 指定条目或圆形转盘抽取）。 */
+export function DisciplineCard({ settings, students, records, auth, onCreate, onDelete, onUpdateItems }: Props) {
   const [step, setStep] = useState<Step>('list');
   const [kind, setKind] = useState<'reward' | 'punishment'>('punishment');
   const [selectedStudents, setSelectedStudents] = useState<number[]>([]);
   const [selectedItems, setSelectedItems] = useState<string[]>([]);
   const [drawnItems, setDrawnItems] = useState<string[]>([]);
-  const [spinning, setSpinning] = useState(false);
-  const [rotation, setRotation] = useState(0);
   const [editorOpen, setEditorOpen] = useState(false);
   const [newItem, setNewItem] = useState('');
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [password, setPassword] = useState('');
+  const [verifyError, setVerifyError] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [wheelAngle, setWheelAngle] = useState(0);
+  const [spinning, setSpinning] = useState(false);
+  const spinTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const items = (kind === 'reward' ? settings.rewardItems : settings.punishmentItems) || [];
-  const wheelItems = items.length ? items : PUNISHMENT_DEFAULTS;
+  const safeItems = Array.isArray(items) ? items : [];
+  const wheelItems = safeItems.length ? safeItems : PUNISHMENT_DEFAULTS;
   const selectedNames = useMemo(() => students.filter(s => selectedStudents.includes(s.id)).map(s => `${s.id}号 ${s.name}`), [students, selectedStudents]);
 
-  useEffect(() => () => { if (timer.current) clearInterval(timer.current); }, []);
+  useEffect(() => () => { if (spinTimer.current) clearTimeout(spinTimer.current); }, []);
+
+  // 已插入登记 U 盘时免密通过；密码则需手动输入，且每次点击都要重新验证。
+  useEffect(() => {
+    if (verifying && auth.unlocked && auth.source === 'usb') passVerify();
+  }, [verifying, auth]);
 
   function begin(nextKind: 'reward' | 'punishment') {
-    if (!unlocked) { onUnlock(); return; }
     setKind(nextKind);
     setSelectedStudents([]);
     setSelectedItems([]);
     setDrawnItems([]);
+    setVerifyError('');
+    setPassword('');
+    setVerifying(true);
+    void window.desktopApi.refreshUsb();
+  }
+
+  function passVerify() {
+    setVerifying(false);
+    setChecking(false);
+    setPassword('');
     setStep('students');
+  }
+
+  async function submitVerify(event: FormEvent) {
+    event.preventDefault();
+    setChecking(true);
+    const result = await window.desktopApi.verifyPassword(password);
+    setChecking(false);
+    if (result.ok) passVerify();
+    else { setVerifyError(result.error || '密码错误'); setPassword(''); }
   }
 
   function toggleStudent(id: number) {
@@ -65,28 +93,42 @@ export function DisciplineCard({ settings, students, records, unlocked, onUnlock
   function spin() {
     if (spinning || !wheelItems.length) return;
     setSpinning(true);
-    let ticks = 0;
-    const total = 24 + Math.floor(Math.random() * 14);
-    if (timer.current) clearInterval(timer.current);
-    timer.current = setInterval(() => {
-      setRotation(prev => prev + 360 / wheelItems.length);
-      if (++ticks >= total) {
-        if (timer.current) clearInterval(timer.current);
-        timer.current = null;
-        const picked = wheelItems[Math.floor(Math.random() * wheelItems.length)];
-        setDrawnItems(prev => [...prev, picked]);
-        setSpinning(false);
-      }
-    }, 70);
+    const count = wheelItems.length;
+    const index = Math.floor(Math.random() * count);
+    const segment = 360 / count;
+    const target = 360 * 5 + ((360 - (index * segment + segment / 2)) % 360);
+    setWheelAngle(prev => prev + target);
+    if (spinTimer.current) clearTimeout(spinTimer.current);
+    spinTimer.current = setTimeout(() => {
+      setDrawnItems(prev => [...prev, wheelItems[index]]);
+      setSpinning(false);
+    }, WHEEL_SPIN_MS);
+  }
+
+  if (verifying) {
+    return (
+      <div className="dialog-backdrop" data-interactive="true">
+        <form className="password-dialog" onSubmit={submitVerify} data-testid="discipline-password">
+          <div className="password-icon"><KeyRound size={30} /></div>
+          <span className="eyebrow">奖惩管理</span>
+          <h2>添加{kind === 'reward' ? '奖励' : '惩罚'}前请验证</h2>
+          <p>每次添加都需要重新验证：输入密码，或插入已登记的 U 盘自动解锁。</p>
+          <label><span>设置密码</span><div className="password-input"><KeyRound size={20} /><input autoFocus type="password" value={password} onChange={(event) => { setPassword(event.target.value); setVerifyError(''); }} placeholder="请输入密码" data-testid="discipline-password-input" /></div></label>
+          {verifyError && <div className="form-error" data-testid="discipline-password-error">{verifyError}</div>}
+          <button className="button primary" type="submit" disabled={!password || checking} data-testid="discipline-password-submit">{checking ? '正在验证…' : '验证并继续'}</button>
+          <button className="button text-button" type="button" onClick={() => setVerifying(false)}>取消</button>
+        </form>
+      </div>
+    );
   }
 
   if (step === 'list') {
     return (
       <div className="discipline-root" data-testid="discipline-list">
         <div className="discipline-toolbar">
-          <button className="button primary" onClick={() => begin('reward')} data-testid="discipline-add-reward"><Gift size={18} />添加奖励</button>
-          <button className="button secondary" onClick={() => begin('punishment')} data-testid="discipline-add-punishment"><Zap size={18} />添加惩罚</button>
-          <button className="mini-button" onClick={() => setEditorOpen(true)} data-testid="discipline-edit-items"><ScrollText size={15} />编辑条目</button>
+          <button className="button reward" onClick={() => begin('reward')} data-testid="discipline-add-reward"><Gift size={18} />添加奖励</button>
+          <button className="button punish" onClick={() => begin('punishment')} data-testid="discipline-add-punishment"><Zap size={18} />添加惩罚</button>
+          <button className="button ghost" onClick={() => setEditorOpen(true)} data-testid="discipline-edit-items"><ListChecks size={17} />编辑条目</button>
         </div>
         <div className="discipline-records">
           {records.length === 0 && <p className="muted-text">暂无奖惩记录</p>}
@@ -102,7 +144,7 @@ export function DisciplineCard({ settings, students, records, unlocked, onUnlock
             </div>
           ))}
         </div>
-        {editorOpen && <ItemEditor kind={kind} items={items} defaults={PUNISHMENT_DEFAULTS} newItem={newItem} setNewItem={setNewItem}
+        {editorOpen && <ItemEditor kind={kind} items={safeItems} defaults={PUNISHMENT_DEFAULTS} newItem={newItem} setNewItem={setNewItem}
           onSwitch={setKind} onSave={onUpdateItems} onClose={() => setEditorOpen(false)} />}
       </div>
     );
@@ -111,7 +153,7 @@ export function DisciplineCard({ settings, students, records, unlocked, onUnlock
   if (step === 'students') {
     return (
       <div className="discipline-root" data-testid="discipline-students">
-        <div className="discipline-step-head"><button className="mini-button" onClick={() => setStep('list')}><ChevronLeft size={15} />返回</button><strong>{kind === 'reward' ? '要给谁奖励？' : '要给谁惩罚？'}</strong></div>
+        <div className="discipline-step-head"><button className="button ghost sm" onClick={() => setStep('list')}><ChevronLeft size={15} />返回</button><strong>第 1 步 · 要给谁{kind === 'reward' ? '奖励' : '惩罚'}？</strong></div>
         <div className="discipline-picker">
           {students.length === 0 && <p className="muted-text">暂无学生，请先在名单设置中添加</p>}
           {students.map(student => (
@@ -121,7 +163,7 @@ export function DisciplineCard({ settings, students, records, unlocked, onUnlock
             </button>
           ))}
         </div>
-        <button className="button primary" disabled={!selectedStudents.length} onClick={() => setStep('choice')} data-testid="discipline-students-next">继续</button>
+        <div className="discipline-step-foot"><span>已选 {selectedStudents.length} 人</span><button className="button primary" disabled={!selectedStudents.length} onClick={() => setStep('choice')} data-testid="discipline-students-next">继续</button></div>
       </div>
     );
   }
@@ -129,9 +171,9 @@ export function DisciplineCard({ settings, students, records, unlocked, onUnlock
   if (step === 'choice') {
     return (
       <div className="discipline-root" data-testid="discipline-choice">
-        <div className="discipline-step-head"><button className="mini-button" onClick={() => setStep('students')}><ChevronLeft size={15} />返回</button><strong>{kind === 'reward' ? '要奖励什么？' : '要惩罚什么？'}</strong></div>
+        <div className="discipline-step-head"><button className="button ghost sm" onClick={() => setStep('students')}><ChevronLeft size={15} />返回</button><strong>第 2 步 · 要{kind === 'reward' ? '奖励' : '惩罚'}什么？</strong></div>
         <div className="discipline-choice-buttons">
-          <button className="button secondary" onClick={() => setStep('pick')} data-testid="discipline-specify"><ScrollText size={18} />指定{kind === 'reward' ? '奖励' : '惩罚'}条目</button>
+          <button className="button secondary" onClick={() => setStep('pick')} data-testid="discipline-specify"><ListChecks size={18} />指定{kind === 'reward' ? '奖励' : '惩罚'}条目</button>
           <button className="button secondary" onClick={() => { setDrawnItems([]); setStep('wheel'); }} data-testid="discipline-draw"><Award size={18} />抽取{kind === 'reward' ? '奖励' : '惩罚'}</button>
         </div>
       </div>
@@ -141,33 +183,36 @@ export function DisciplineCard({ settings, students, records, unlocked, onUnlock
   if (step === 'pick') {
     return (
       <div className="discipline-root" data-testid="discipline-pick">
-        <div className="discipline-step-head"><button className="mini-button" onClick={() => setStep('choice')}><ChevronLeft size={15} />返回</button><strong>选择条目（可多选）</strong></div>
+        <div className="discipline-step-head"><button className="button ghost sm" onClick={() => setStep('choice')}><ChevronLeft size={15} />返回</button><strong>选择条目（可多选）</strong></div>
         <div className="discipline-picker">
-          {items.length === 0 && <p className="muted-text">暂无条目，请先在设置中添加</p>}
-          {items.map(item => (
+          {safeItems.length === 0 && <p className="muted-text">暂无条目，请先在设置中添加</p>}
+          {safeItems.map(item => (
             <button key={item} className={`discipline-chip ${selectedItems.includes(item) ? 'selected' : ''}`} onClick={() => toggleItem(item)} data-testid={`discipline-item-${item}`}>{item}</button>
           ))}
         </div>
-        <button className="button primary" disabled={!selectedItems.length} onClick={() => save(selectedItems)} data-testid="discipline-pick-next">继续</button>
+        <div className="discipline-step-foot"><span>已选 {selectedItems.length} 项</span><button className="button primary" disabled={!selectedItems.length} onClick={() => save(selectedItems)} data-testid="discipline-pick-next">继续</button></div>
       </div>
     );
   }
 
+  const segment = 360 / wheelItems.length;
+  const wheelGradient = `conic-gradient(${wheelItems.map((_, index) => `${index % 2 ? '#e3ecfb' : '#f8fbff'} ${index * segment}deg ${(index + 1) * segment}deg`).join(',')})`;
   return (
     <div className="discipline-root" data-testid="discipline-wheel">
-      <div className="discipline-step-head"><button className="mini-button" onClick={() => setStep('choice')}><ChevronLeft size={15} />返回</button><strong>抽取{kind === 'reward' ? '奖励' : '惩罚'}</strong></div>
-      <div className="wheel-wrap">
-        <div className="wheel" style={{ transform: `rotate(${rotation}deg)` }} data-testid="discipline-wheel-disc">
+      <div className="discipline-step-head"><button className="button ghost sm" onClick={() => setStep('choice')}><ChevronLeft size={15} />返回</button><strong>抽取{kind === 'reward' ? '奖励' : '惩罚'}</strong></div>
+      <div className="wheel-stage">
+        <div className="wheel-pointer" />
+        <div className="wheel-disc" style={{ transform: `rotate(${wheelAngle}deg)`, background: wheelGradient }} data-testid="discipline-wheel-disc">
           {wheelItems.map((item, index) => (
-            <span key={item} className="wheel-label" style={{ transform: `rotate(${index * 360 / wheelItems.length}deg) translateY(-58px) rotate(${-index * 360 / wheelItems.length}deg)` }}>{item}</span>
+            <span key={item} className="wheel-label" style={{ transform: `rotate(${index * segment + segment / 2}deg) translateY(-72px) rotate(${-(index * segment + segment / 2)}deg)` }}>{item}</span>
           ))}
         </div>
-        <div className="wheel-pointer" />
+        <button className="wheel-center" onClick={spin} disabled={spinning} data-testid="discipline-spin">{spinning ? '…' : '抽'}</button>
       </div>
       <div className="discipline-wheel-actions">
-        <button className="button primary" disabled={spinning} onClick={spin} data-testid="discipline-spin">{spinning ? '抽取中…' : '抽签'}</button>
+        <button className="button primary" onClick={spin} disabled={spinning} data-testid="discipline-spin-text">{spinning ? '抽取中…' : '抽签'}</button>
         {drawnItems.length > 0 && <button className="button secondary" onClick={spin} disabled={spinning} data-testid="discipline-spin-again"><RotateCcw size={16} />再抽一个</button>}
-        <button className="button primary" disabled={!drawnItems.length} onClick={() => save(drawnItems)} data-testid="discipline-wheel-confirm">确定</button>
+        <button className="button primary" disabled={!drawnItems.length || spinning} onClick={() => save(drawnItems)} data-testid="discipline-wheel-confirm">确定</button>
       </div>
       {drawnItems.length > 0 && <p className="discipline-drawn" data-testid="discipline-drawn">已抽取：{drawnItems.join('、')}</p>}
     </div>
@@ -182,23 +227,25 @@ function ItemEditor({ kind, items, defaults, newItem, setNewItem, onSwitch, onSa
   const [draft, setDraft] = useState<string[]>(safeItems.length ? safeItems : kind === 'punishment' ? [...defaults] : []);
   useEffect(() => { setDraft(safeItems.length ? safeItems : kind === 'punishment' ? [...defaults] : []); }, [kind, safeItems, defaults]);
   return (
-    <div className="discipline-modal" data-interactive="true">
-      <div className="discipline-modal-box">
-        <h3>编辑条目</h3>
+    <div className="dialog-backdrop" data-interactive="true">
+      <div className="discipline-modal-box" data-testid="discipline-editor">
+        <div className="discipline-modal-head"><ScrollText size={20} /><h3>编辑{kind === 'reward' ? '奖励' : '惩罚'}条目</h3><button className="icon-button" onClick={onClose} aria-label="关闭条目编辑">×</button></div>
         <div className="choice-row">
-          <button className={kind === 'reward' ? 'selected' : ''} onClick={() => onSwitch('reward')}>奖励条目</button>
-          <button className={kind === 'punishment' ? 'selected' : ''} onClick={() => onSwitch('punishment')}>惩罚条目</button>
+          <button className={kind === 'reward' ? 'selected' : ''} onClick={() => onSwitch('reward')} data-testid="discipline-editor-reward">奖励条目</button>
+          <button className={kind === 'punishment' ? 'selected' : ''} onClick={() => onSwitch('punishment')} data-testid="discipline-editor-punish">惩罚条目</button>
         </div>
-        <div className="discipline-picker">
-          {draft.map(item => <button key={item} className="discipline-chip selected" onClick={() => setDraft(draft.filter(v => v !== item))} data-testid={`discipline-editor-item-${item}`}>{item} ×</button>)}
+        <div className="discipline-picker editable">
+          {draft.length === 0 && <p className="muted-text">还没有条目，在下方添加</p>}
+          {draft.map(item => <button key={item} className="discipline-chip selected" onClick={() => setDraft(draft.filter(v => v !== item))} title="点击删除" data-testid={`discipline-editor-item-${item}`}>{item} ×</button>)}
         </div>
         <div className="discipline-add-row">
-          <input value={newItem} onChange={e => setNewItem(e.target.value)} placeholder="新条目名称" data-testid="discipline-new-item" />
-          <button className="mini-button" onClick={() => { const v = newItem.trim(); if (v && !draft.includes(v)) setDraft([...draft, v]); setNewItem(''); }}><Plus size={15} />添加</button>
+          <input value={newItem} onChange={e => setNewItem(e.target.value)} placeholder="输入新条目名称，如：做试卷" data-testid="discipline-new-item"
+            onKeyDown={e => { if (e.key === 'Enter') { const v = newItem.trim(); if (v && !draft.includes(v)) setDraft([...draft, v]); setNewItem(''); } }} />
+          <button className="button primary sm" onClick={() => { const v = newItem.trim(); if (v && !draft.includes(v)) setDraft([...draft, v]); setNewItem(''); }}><Plus size={15} />添加</button>
         </div>
         <div className="discipline-modal-actions">
           <button className="button secondary" onClick={onClose}>取消</button>
-          <button className="button primary" onClick={() => { onSave(kind, draft); onClose(); }} data-testid="discipline-editor-save">保存</button>
+          <button className="button primary" onClick={() => { onSave(kind, draft); onClose(); }} data-testid="discipline-editor-save">保存条目</button>
         </div>
       </div>
     </div>

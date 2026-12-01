@@ -496,9 +496,10 @@ test('三分钟会话机制的测试短超时自动锁定', async ({ }, testInfo
   try {
     await unlock(page);
     await expect(page.getByTestId('settings-panel')).toBeVisible();
-    await expect(page.getByTestId('settings-panel')).toHaveCount(0, { timeout: 6000 });
-    await page.getByTestId('settings-button').click();
-    await expect(page.getByTestId('password-dialog')).toBeVisible();
+    // 超时后只收回授权（按钮回到未解锁），面板保持打开，避免 U 盘枚举波动时面板闪烁。
+    await expect(page.getByTestId('settings-button')).toContainText('设置', { timeout: 6000 });
+    await expect(page.getByTestId('settings-button')).not.toContainText('设置已解锁');
+    await expect(page.getByTestId('settings-panel')).toBeVisible();
   } finally {
     await app.close();
   }
@@ -522,8 +523,11 @@ test('U 盘按卷标与序列号登记，匹配插入自动解锁和拔出锁定
     fs.writeFileSync(fakeUsbFile, JSON.stringify([{ driveLetter: 'E:', volumeLabel: 'CLASS-KEY', serialNumber: 'SERIAL-A' }]), 'utf8');
     await page.getByTestId('settings-button').click();
     await expect(page.getByTestId('settings-panel')).toBeVisible({ timeout: 12000 });
+    // 拔出 U 盘只收回授权，面板保持打开；再次点设置按钮需要重新验证。
     fs.writeFileSync(fakeUsbFile, '[]', 'utf8');
-    await expect(page.getByTestId('settings-panel')).toHaveCount(0, { timeout: 12000 });
+    await expect(page.getByTestId('settings-button')).not.toContainText('设置已解锁', { timeout: 12000 });
+    await page.getByRole('button', { name: '关闭设置' }).click();
+    await expect(page.getByTestId('settings-panel')).toHaveCount(0);
     await page.getByTestId('settings-button').click();
     await expect(page.getByTestId('password-dialog')).toBeVisible();
   } finally {

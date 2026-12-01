@@ -222,9 +222,14 @@ function broadcastLockStatus() {
   sendToWindows('lock:changed', getLockStatus());
 }
 
+function readJsonOrNull(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+}
+
 function initializeData() {
-  timetable = readJson(path.join(seedDirectory, 'timetable.json'));
-  courses = readJson(path.join(seedDirectory, 'courses.json'));
+  // 数据目录里的课表来自备份恢复，优先于程序自带种子。
+  timetable = readJsonOrNull(path.join(dataDirectory, 'timetable.json')) || readJson(path.join(seedDirectory, 'timetable.json'));
+  courses = readJsonOrNull(path.join(dataDirectory, 'courses.json')) || readJson(path.join(seedDirectory, 'courses.json'));
   defaults = readJson(path.join(seedDirectory, 'app-defaults.json'));
   try {
     studentsData = readJson(path.join(seedDirectory, 'students.json'));
@@ -521,15 +526,27 @@ function applyUsbSnapshot(rows) {
   applyUsbState();
 }
 
+let usbSignatureMissCount = 0;
 function applyUsbState() {
   if (!store) return;
   const signature = matchingUsbSignature();
   if (!signature) {
+    // 有可移动盘但没匹配上，多半是枚举波动（卷标/容量偶尔读不到）；
+    // 连续 3 次仍无签名才撤销授权，避免设置窗口每 3 秒闪烁一次。
+    const hasRemovable = usbDrives.some((drive) => isRemovableDrive(drive));
+    if (hasRemovable && usbSignatureMissCount < 2) {
+      usbSignatureMissCount += 1;
+      return;
+    }
+    usbSignatureMissCount = 0;
     blockedUsbSignature = '';
     if (auth.source === 'usb') setAuth({ unlocked: false, source: 'none' });
-  } else if (signature !== blockedUsbSignature && (!auth.unlocked || auth.source === 'none')) {
-    blockedUsbSignature = '';
-    setAuth({ unlocked: true, source: 'usb' });
+  } else {
+    usbSignatureMissCount = 0;
+    if (signature !== blockedUsbSignature && (!auth.unlocked || auth.source === 'none')) {
+      blockedUsbSignature = '';
+      setAuth({ unlocked: true, source: 'usb' });
+    }
   }
   syncLotteryWithUsb();
   if (locked) {
@@ -808,11 +825,14 @@ function showNotice(notice) {
   const text = String(notice?.text || '');
   const seconds = Math.max(3, Math.min(180, Number(notice?.seconds) || 12));
   const tone = notice?.tone === 'warn' ? 'warn' : 'info';
+  const actions = Array.isArray(notice?.actions) ? notice.actions.slice(0, 2).map((action) => ({
+    id: String(action?.id || ''), label: String(action?.label || '').slice(0, 12),
+  })).filter((action) => action.id && action.label) : [];
   if (noticeWindow && !noticeWindow.isDestroyed()) noticeWindow.destroy();
   noticeWindow = null;
   const display = screen.getPrimaryDisplay().workArea;
   const width = 560;
-  const height = 250;
+  const height = actions.length ? 306 : 250;
   noticeWindow = new BrowserWindow({
     x: display.x + display.width - width - 36,
     y: display.y + display.height - height - 36,
@@ -837,7 +857,7 @@ function showNotice(notice) {
   });
   noticeWindow.setAlwaysOnTop(true, 'screen-saver');
   noticeWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  const query = { title, text, seconds: String(seconds), tone };
+  const query = { title, text, seconds: String(seconds), tone, actions: JSON.stringify(actions) };
   if (process.env.VITE_DEV_SERVER_URL) {
     noticeWindow.loadURL(`${process.env.VITE_DEV_SERVER_URL}/notice.html?${new URLSearchParams(query).toString()}`);
   } else {
@@ -1190,6 +1210,8 @@ function registerIpc() {
       if (result.canceled || !result.filePath) return { ok: false, canceled: true };
       writeJsonAtomic(result.filePath, {
         ...store,
+        timetable,
+        courses,
         exportedAt: new Date().toISOString(),
         lotteryBackup: lotteryProfile,
       });
@@ -1218,6 +1240,19 @@ function registerIpc() {
       const lotteryBackup = restored.lotteryBackup;
       delete restored.lotteryBackup;
       delete restored.exportedAt;
+      // 恢复周一到周五课程表原始数据：写入数据目录，启动时优先于种子文件加载。
+      const restoredTimetable = restored.timetable;
+      const restoredCourses = restored.courses;
+      delete restored.timetable;
+      delete restored.courses;
+      if (restoredTimetable && restoredTimetable.weekdays) {
+        timetable = restoredTimetable;
+        writeJsonAtomic(path.join(dataDirectory, 'timetable.json'), restoredTimetable);
+      }
+      if (restoredCourses && restoredCourses.weekdays) {
+        courses = restoredCourses;
+        writeJsonAtomic(path.join(dataDirectory, 'courses.json'), restoredCourses);
+      }
       const restoredResult = migrateStore(restored, defaults);
       const nextStore = restoredResult.store;
       nextStore.settings.courseDetails = deepMerge(courses.courseDetails, nextStore.settings.courseDetails || {});

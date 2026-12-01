@@ -143,7 +143,8 @@ export default function App() {
     }).catch((error) => setLoadError(error.message || '无法读取本地数据'));
     const offAuth = window.desktopApi.onAuthChanged((value) => {
       setAuth(value);
-      if (!value.unlocked) setSettingsOpen(false);
+      // 授权短暂失效（U 盘枚举波动、3 分钟无操作）不再自动关闭设置面板，
+      // 仅收回解锁状态；面板关闭只由用户主动操作触发，避免反复闪烁。
       if (!value.unlocked && value.source === 'none') setPasswordOpen(false);
       // 插入已登记 U 盘时，若正在等待解锁，直接进入设置，不再弹出提示。
       if (value.unlocked && value.source === 'usb') {
@@ -191,7 +192,7 @@ export default function App() {
     }
   }, [now.getHours(), now.getMinutes()]);
 
-  // 定时提醒：统一用右下角小提示，侧边栏收起或收进托盘时也显示。
+  // 定时提醒：侧边栏收起或收进托盘时也用独立置顶窗口显示。
   useEffect(() => {
     if (!store) return;
     const current = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
@@ -201,7 +202,9 @@ export default function App() {
       if (lastNotice.current === key) continue;
       lastNotice.current = key;
       setReminder({ key, text: item.text, kind: 'bell' });
-      void window.desktopApi.showQuickToast({ text: item.text, tone: 'bell' });
+      void window.desktopApi.showNotice({ title: item.text, text: item.text, seconds: 12, tone: 'info' });
+      const timer = setTimeout(() => setReminder(null), 2000);
+      return () => clearTimeout(timer);
     }
   }, [now.getHours(), now.getMinutes(), store?.settings.reminders]);
 
@@ -223,7 +226,7 @@ export default function App() {
     else void window.desktopApi.hideDutyBar();
   }, [duty?.dutyWindow, duty?.monitorName, duty?.students.join('|')]);
 
-  // 上下课提示：预备铃、上课、下课各弹一次右下角小提示，3 秒自动收回。
+  // 上下课提示：与定时提醒同款窗口；预备铃、上课、下课统一开关，只弹这三条。
   useEffect(() => {
     if (!dayCourses.length || store?.settings?.classAlertsEnabled === false) return;
     const clock = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
@@ -232,20 +235,22 @@ export default function App() {
       const fired = (kind: string) => `${day}-${course.id}-${kind}`;
       if (course.preparationBell && course.preparationBell === clock && !classAlerts.current.has(fired('bell'))) {
         classAlerts.current.add(fired('bell'));
-        void window.desktopApi.showQuickToast({ text: '马上要上课了，请准备好课本', tone: 'bell' });
+        void window.desktopApi.showNotice({ title: '预备铃', text: '马上要上课了，请准备好课本', seconds: 10, tone: 'warn' });
       }
       if (course.start === clock && !classAlerts.current.has(fired('start'))) {
         classAlerts.current.add(fired('start'));
         void window.desktopApi.getPptStatus().then(({ presenting }) => {
           if (presenting) return;
-          void window.desktopApi.showQuickToast({ text: '上课了', tone: 'class' });
+          void window.desktopApi.showNotice({ title: '上课了', text: '上课了', seconds: 10, tone: 'info' });
         });
       }
       if (course.end === clock && !classAlerts.current.has(fired('end'))) {
         classAlerts.current.add(fired('end'));
-        void window.desktopApi.showQuickToast({
+        void window.desktopApi.showNotice({
+          title: '下课了！',
           text: '下课了！',
-          tone: 'dismiss',
+          seconds: 12,
+          tone: 'warn',
           actions: [
             { id: 'eject-usb', label: '弹出U盘' },
             { id: 'exit-ppt', label: '退出PPT' },
@@ -505,7 +510,7 @@ export default function App() {
             {id === 'notices' && <NoticeCard now={now} announcements={store.announcements} />}
             {id === 'discipline' && <DisciplineCard
               settings={{ rewardItems: store.settings.rewardItems || [], punishmentItems: store.settings.punishmentItems || [] }} students={students} records={disciplineRecords}
-              unlocked={auth.unlocked} onUnlock={openSettings}
+              auth={auth}
               onCreate={(record) => {
                 const next = [record, ...disciplineRecords];
                 setDisciplineRecords(next);

@@ -91,3 +91,7 @@ body {
   background: #e5edf7;
   cursor: pointer;
 }
+
+.notice-actions { display: flex; gap: 10px; justify-content: flex-end; padding: 0 22px; }
+.notice-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(47, 94, 160, .32); background: #fff; color: #24497f; font-size: .82rem; cursor: pointer; }
+.notice-actions button:hover { background: #eef4fd; }

@@ -270,6 +270,7 @@ export interface NoticeRequest {
   title: string;
   text: string;
   seconds?: number;
+  actions?: Array<{ id: string; label: string }>;
   tone?: 'info' | 'warn';
 }
 

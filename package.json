@@ -1,6 +1,6 @@
 {
   "name": "classroom-sidebar",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "private": true,
   "description": "无锡市第一中学离线课堂辅助侧边栏",
   "main": "electron/main.cjs",

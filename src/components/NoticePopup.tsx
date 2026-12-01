@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BellRing, Clock3, X } from 'lucide-react';
+import { BellRing, Clock3, Usb, X } from 'lucide-react';
 
 function readParam(name: string, fallback = ''): string {
   try {
@@ -14,6 +14,9 @@ export function NoticePopup() {
   const text = useMemo(() => readParam('text', ''), []);
   const tone = useMemo(() => readParam('tone', 'info'), []);
   const seconds = Number(readParam('seconds', '12')) || 12;
+  const actions = useMemo(() => {
+    try { return JSON.parse(readParam('actions', '[]') || '[]') as Array<{ id: string; label: string }>; } catch { return []; }
+  }, []);
   const [remaining, setRemaining] = useState(seconds);
 
   useEffect(() => {
@@ -38,6 +41,16 @@ export function NoticePopup() {
         <button className="notice-close" onClick={(event) => { event.stopPropagation(); void window.desktopApi.closeNotice(); }} aria-label="关闭提醒" data-testid="notice-close"><X size={26} /></button>
       </header>
       <p className="notice-text">{text}</p>
+      {actions.length > 0 && (
+        <div className="notice-actions" data-testid="notice-actions">
+          {actions.map((action) => (
+            <button key={action.id} onClick={(event) => { event.stopPropagation(); void window.desktopApi.runOverlayAction(action.id); }} data-testid={`notice-action-${action.id}`}>
+              {action.id === 'eject-usb' ? <Usb size={17} /> : null}
+              {action.label}
+            </button>
+          ))}
+        </div>
+      )}
       <footer><Clock3 size={18} /><span>{remaining} 秒后自动关闭，可点击任意位置提前关闭</span></footer>
     </main>
   );

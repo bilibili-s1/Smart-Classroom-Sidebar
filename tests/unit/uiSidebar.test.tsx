@@ -93,8 +93,9 @@ it('requires a valid password, then closes privileged settings when the bridge r
   await click(byId('password-submit'));
   expect(api.verifyPassword).toHaveBeenLastCalledWith('fixture-password');
   expect(byId('settings-panel')).toBeTruthy();
+  // 授权撤销只收回解锁状态，不再自动关闭设置面板（与 1.2.2 一致，避免 U 盘枚举波动导致面板闪烁）。
   auth.emit({ unlocked: false, source: 'none' });
-  expect(document.querySelector('.settings-panel')).toBeNull();
+  expect(byId('settings-panel')).toBeTruthy();
   // 插入 U 盘不再弹出下方提示，直接静默解锁。
   auth.emit({ unlocked: true, source: 'usb' });
   expect(document.querySelector('.global-toast')).toBeNull();

@@ -172,7 +172,7 @@ test('notice replacement cancels the previous expiry and encodes renderer argume
   const first = d.windows[1];
   const url = new URL(first.loadURL.mock.calls[0][0]);
   expect(url.pathname).toBe('/notice.html');
-  expect(Object.fromEntries(url.searchParams)).toEqual({ title: 'Math & Art', text: 'a=b?', seconds: '3', tone: 'warn' });
+  expect(Object.fromEntries(url.searchParams)).toEqual({ title: 'Math & Art', text: 'a=b?', seconds: '3', tone: 'warn', actions: '[]' });
   first.emit('ready-to-show');
   expect(first.show).toHaveBeenCalledOnce();
   d.call('notice:show', { seconds: 999 });

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Award, ChevronLeft, Gift, KeyRound, ListChecks, Plus, RotateCcw, ScrollText, Trash2, Zap } from 'lucide-react';
 import type { AuthState, DisciplineRecord, Student } from '../types';
 
@@ -106,8 +107,8 @@ export function DisciplineCard({ settings, students, records, auth, onCreate, on
   }
 
   if (verifying) {
-    return (
-      <div className="dialog-backdrop" data-interactive="true">
+    return createPortal(
+      <div className="dialog-backdrop discipline-overlay" data-interactive="true">
         <form className="password-dialog" onSubmit={submitVerify} data-testid="discipline-password">
           <div className="password-icon"><KeyRound size={30} /></div>
           <span className="eyebrow">奖惩管理</span>
@@ -118,7 +119,8 @@ export function DisciplineCard({ settings, students, records, auth, onCreate, on
           <button className="button primary" type="submit" disabled={!password || checking} data-testid="discipline-password-submit">{checking ? '正在验证…' : '验证并继续'}</button>
           <button className="button text-button" type="button" onClick={() => setVerifying(false)}>取消</button>
         </form>
-      </div>
+      </div>,
+      document.body,
     );
   }
 
@@ -226,8 +228,8 @@ function ItemEditor({ kind, items, defaults, newItem, setNewItem, onSwitch, onSa
   const safeItems = Array.isArray(items) ? items : [];
   const [draft, setDraft] = useState<string[]>(safeItems.length ? safeItems : kind === 'punishment' ? [...defaults] : []);
   useEffect(() => { setDraft(safeItems.length ? safeItems : kind === 'punishment' ? [...defaults] : []); }, [kind, safeItems, defaults]);
-  return (
-    <div className="dialog-backdrop" data-interactive="true">
+  return createPortal(
+    <div className="dialog-backdrop discipline-overlay" data-interactive="true">
       <div className="discipline-modal-box" data-testid="discipline-editor">
         <div className="discipline-modal-head"><ScrollText size={20} /><h3>编辑{kind === 'reward' ? '奖励' : '惩罚'}条目</h3><button className="icon-button" onClick={onClose} aria-label="关闭条目编辑">×</button></div>
         <div className="choice-row">
@@ -248,6 +250,7 @@ function ItemEditor({ kind, items, defaults, newItem, setNewItem, onSwitch, onSa
           <button className="button primary" onClick={() => { onSave(kind, draft); onClose(); }} data-testid="discipline-editor-save">保存条目</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -831,8 +831,8 @@ function showNotice(notice) {
   if (noticeWindow && !noticeWindow.isDestroyed()) noticeWindow.destroy();
   noticeWindow = null;
   const display = screen.getPrimaryDisplay().workArea;
-  const width = 560;
-  const height = actions.length ? 306 : 250;
+  const width = 500;
+  const height = actions.length ? 268 : 216;
   noticeWindow = new BrowserWindow({
     x: display.x + display.width - width - 36,
     y: display.y + display.height - height - 36,
@@ -875,6 +875,66 @@ function showNotice(notice) {
 function closeNotice() {
   if (noticeWindow && !noticeWindow.isDestroyed()) noticeWindow.destroy();
   noticeWindow = null;
+}
+
+/* ---------------- 桌面层浮窗：独立透明窗口，不影响主窗口（侧边栏+置顶浮窗）层级 ---------------- */
+const floatWindows = new Map();
+
+function closeFloatWindow(cardId) {
+  const win = floatWindows.get(cardId);
+  if (win && !win.isDestroyed()) win.destroy();
+  floatWindows.delete(cardId);
+}
+
+function closeAllFloatWindows() {
+  for (const cardId of [...floatWindows.keys()]) closeFloatWindow(cardId);
+}
+
+function syncFloatWindows() {
+  const cards = (store?.layout?.cards) || {};
+  for (const [cardId, win] of [...floatWindows.entries()]) {
+    const card = cards[cardId];
+    if (!win.isDestroyed() && (!card || !card.open || card.windowLevel !== 'desktop')) closeFloatWindow(cardId);
+  }
+}
+
+function openFloatWindow(cardId, rect) {
+  closeFloatWindow(cardId);
+  const host = mainWindow && !mainWindow.isDestroyed() ? mainWindow.getContentBounds() : { x: 0, y: 0 };
+  const width = 410;
+  const height = Math.min(680, Math.max(320, Number(rect?.height) || 560));
+  let x = Math.round(host.x + (Number(rect?.x) || 0));
+  let y = Math.round(host.y + (Number(rect?.y) || 0));
+  const display = screen.getPrimaryDisplay().workArea;
+  x = Math.max(display.x, Math.min(x, display.x + display.width - width));
+  y = Math.max(display.y, Math.min(y, display.y + display.height - height));
+  const win = new BrowserWindow({
+    x, y, width, height,
+    frame: false, transparent: true, resizable: true, maximizable: false,
+    skipTaskbar: true, hasShadow: false, show: false, backgroundColor: '#00000000',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true,
+    },
+  });
+  // 桌面层：沉到最底、不进任务栏，Win+D 最小化后立即恢复。
+  win.setAlwaysOnTop(false);
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.setSkipTaskbar(true);
+  try { win.moveBottom(); } catch { /* 旧版本 Electron 无此 API */ }
+  win.on('minimize', () => setTimeout(() => {
+    if (win.isDestroyed()) return;
+    try { if (win.isMinimized()) win.restore(); win.moveBottom(); } catch { /* 窗口可能正在销毁 */ }
+  }, 120));
+  win.on('closed', () => floatWindows.delete(cardId));
+  if (process.env.VITE_DEV_SERVER_URL) {
+    win.loadURL(`${process.env.VITE_DEV_SERVER_URL}/float.html?${new URLSearchParams({ card: cardId }).toString()}`);
+  } else {
+    win.loadFile(path.join(projectRoot, 'dist', 'float.html'), { query: { card: cardId } });
+  }
+  win.once('ready-to-show', () => { if (!win.isDestroyed()) win.showInactive(); });
+  floatWindows.set(cardId, win);
+  return { ok: true };
 }
 
 /* ---------------- 浮层：顶部值日栏 / 右下角上下课提示 ---------------- */
@@ -1135,6 +1195,11 @@ function registerIpc() {
   ipcMain.handle('layout:update', (_event, layout) => {
     store.layout = deepMerge(store.layout, layout || {});
     saveStore();
+    // 广播给所有窗口：桌面层浮窗据此关闭/切回，主窗口据此同步卡片开关。
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (win.isDestroyed()) continue;
+      win.webContents.send('layout:changed', store.layout);
+    }
   });
 
   ipcMain.handle('data:update', (_event, data) => {
@@ -1289,6 +1354,8 @@ function registerIpc() {
   });
   ipcMain.handle('window:get-ignore-mouse', () => ignoreMouseEnabled);
   ipcMain.handle('window:level', () => { applyWindowLevel(currentWindowLevel()); return { ok: true }; });
+  ipcMain.handle('float:open', (_event, cardId, rect) => openFloatWindow(String(cardId), rect));
+  ipcMain.handle('float:close', (_event, cardId) => { closeFloatWindow(String(cardId)); return { ok: true }; });
   ipcMain.handle('window:set-focusable', (_event, focusable) => {
     if (testMode || !mainWindow || mainWindow.isDestroyed()) return;
     // WS_EX_NOACTIVATE can swallow every mouse-down after Windows resume.
@@ -1362,11 +1429,8 @@ function registerIpc() {
  *   top     —— 默认置顶（screen-saver 层级，覆盖普通窗口）。
  *   desktop —— 不置顶，固定在桌面上方：退回桌面即可看到，又不会挡住其它窗口。
  */
-/** 侧边栏始终置顶；浮窗桌面层由各卡片独立控制。窗口层级只在没有任何置顶浮窗时降级。 */
+/** 侧边栏与置顶浮窗所在的主窗口恒置顶；桌面层浮窗由独立窗口承载。 */
 function currentWindowLevel() {
-  const cards = store?.layout?.cards || {};
-  const detached = Object.values(cards).filter((card) => card && card.open && card.detached);
-  if (detached.length && detached.every((card) => card.windowLevel === 'desktop')) return 'desktop';
   return 'top';
 }
 
@@ -1500,6 +1564,7 @@ app.on('window-all-closed', () => {
 });
 app.on('before-quit', () => {
   quitting = true;
+  closeAllFloatWindows();
   powerMonitor.removeListener('resume', recoverMainWindowInput);
   powerMonitor.removeListener('unlock-screen', recoverMainWindowInput);
   clearInterval(usbPollTimer);

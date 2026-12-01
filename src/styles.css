@@ -852,7 +852,8 @@ button { border: 0; background: none; }
 .discipline-drawn { margin: 0; text-align: center; color: var(--accent-dark); font-size: .7rem; background: var(--accent-soft); border-radius: 8px; padding: 6px 8px; }
 
 /* 奖惩条目编辑弹窗 */
-.discipline-modal-box { width: min(480px, 94vw); max-height: 88vh; overflow-y: auto; padding: 16px 18px; border-radius: 16px; background: var(--panel-solid); border: 1px solid var(--border); box-shadow: 0 24px 60px rgba(15,25,39,.3); display: flex; flex-direction: column; gap: 10px; }
+.discipline-overlay { position: fixed; inset: 0; z-index: 90; }
+.discipline-modal-box { width: min(560px, 92vw); max-height: min(78vh, 640px); overflow-y: auto; padding: 18px 20px; border-radius: 16px; background: var(--panel-solid); border: 1px solid var(--border); box-shadow: 0 24px 60px rgba(15,25,39,.3); display: flex; flex-direction: column; gap: 10px; }
 .discipline-modal-head { display: flex; align-items: center; gap: 8px; color: var(--accent-dark); }
 .discipline-modal-head h3 { margin: 0; font-size: .92rem; flex: 1; }
 .discipline-picker.editable { max-height: 220px; }
@@ -860,3 +861,8 @@ button { border: 0; background: none; }
 .discipline-add-row input { flex: 1; min-width: 0; padding: 8px 10px; font-size: .72rem; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-soft); }
 .discipline-add-row .button.sm { padding: 8px 12px; font-size: .7rem; }
 .discipline-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* 桌面层浮窗独立窗口 */
+.float-window { width: 100vw; height: 100vh; overflow: hidden; }
+.float-window .float-card { position: static; width: 100%; height: 100%; max-width: none; max-height: none; opacity: 1; border-radius: 14px; }
+.float-window .card-body { overflow-y: auto; }

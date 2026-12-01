@@ -70,6 +70,8 @@ export function bridge(data = fixture()) {
     onLotteryChanged: lottery.subscribe, onLockChanged: lock.subscribe,
     onPointerSample: pointerSample.subscribe,
     onOverlayUpdate: vi.fn(() => () => {}),
+    onLayoutChanged: vi.fn(() => () => {}),
+    openFloatWindow: vi.fn(ok), closeFloatWindow: vi.fn(ok),
   } satisfies Partial<DesktopApi>;
   vi.stubGlobal('desktopApi', api);
   return { api, auth, usb, lottery, lock, pointerSample };

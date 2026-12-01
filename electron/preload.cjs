@@ -47,6 +47,13 @@ contextBridge.exposeInMainWorld('desktopApi', {
   exitPpt: () => ipcRenderer.invoke('ppt:exit'),
   ejectUsb: (driveLetter) => ipcRenderer.invoke('usb:eject', driveLetter),
   syncWindowLevel: () => ipcRenderer.invoke('window:level'),
+  openFloatWindow: (cardId, rect) => ipcRenderer.invoke('float:open', cardId, rect),
+  closeFloatWindow: (cardId) => ipcRenderer.invoke('float:close', cardId),
+  onLayoutChanged: (listener) => {
+    const handler = (_event, value) => listener(value);
+    ipcRenderer.on('layout:changed', handler);
+    return () => ipcRenderer.removeListener('layout:changed', handler);
+  },
   setWindowFocusable: (focusable) => ipcRenderer.invoke('window:set-focusable', focusable),
   getMigrationNotes: () => ipcRenderer.invoke('app:migration-notes'),
   onAuthChanged: (callback) => subscribe('auth:changed', callback),

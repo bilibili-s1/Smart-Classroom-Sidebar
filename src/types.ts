@@ -385,6 +385,9 @@ export interface DesktopApi {
   exitPpt: () => Promise<{ ok: boolean; error?: string }>;
   ejectUsb: (driveLetter?: string) => Promise<{ ok: boolean; count?: number; error?: string }>;
   syncWindowLevel: () => Promise<{ ok: boolean }>;
+  openFloatWindow: (cardId: ToolId, rect: { x: number; y: number; width: number; height: number }) => Promise<{ ok: boolean }>;
+  closeFloatWindow: (cardId: ToolId) => Promise<{ ok: boolean }>;
+  onLayoutChanged: (listener: (layout: AppLayout) => void) => () => void;
   setWindowFocusable: (focusable: boolean) => Promise<void>;
   getMigrationNotes: () => Promise<string[]>;
   onAuthChanged: (callback: (auth: AuthState) => void) => () => void;

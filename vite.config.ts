@@ -14,6 +14,7 @@ export default defineConfig({
         lock: path.resolve(__dirname, 'lock.html'),
         notice: path.resolve(__dirname, 'notice.html'),
         overlay: path.resolve(__dirname, 'overlay.html'),
+        float: path.resolve(__dirname, 'float.html'),
       },
     },
   },

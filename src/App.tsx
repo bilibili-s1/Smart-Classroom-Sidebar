@@ -107,6 +107,7 @@ export default function App() {
   const lastReminder = useRef('');
   const lastNotice = useRef('');
   const classAlerts = useRef<Set<string>>(new Set());
+  const floatRestoreDone = useRef<Set<string>>(new Set());
   const dragExpand = useRef<{ startX: number; startY: number; moved: boolean } | null>(null);
   const suppressExpandClick = useRef(false);
   const [expandOffset, setExpandOffset] = useState<{ x: number; y: number } | null>(null);
@@ -260,6 +261,29 @@ export default function App() {
     }
   }, [now.getHours(), now.getMinutes(), dayCourses, store?.settings?.classAlertsEnabled]);
 
+  // 启动时恢复上次的桌面层浮窗窗口；其它窗口改了布局（浮窗窗口关闭/切回）时同步到本地。
+  useEffect(() => {
+    if (!bootstrap || !store) return;
+    const offLayout = window.desktopApi.onLayoutChanged((layout) => {
+      setStore((previous) => {
+        if (!previous) return previous;
+        if (JSON.stringify(previous.layout) === JSON.stringify(layout)) return previous;
+        return { ...previous, layout };
+      });
+    });
+    return offLayout;
+  }, [bootstrap, store?.layout]);
+
+  useEffect(() => {
+    if (!bootstrap || !store) return;
+    for (const [id, card] of Object.entries(store.layout.cards) as Array<[ToolId, CardLayout]>) {
+      if (card.open && card.detached && card.windowLevel === 'desktop' && !floatRestoreDone.current.has(id)) {
+        floatRestoreDone.current.add(id);
+        void window.desktopApi.openFloatWindow(id, { x: card.x, y: card.y, width: 386, height: 560 });
+      }
+    }
+  }, [bootstrap, store?.layout.cards]);
+
   // 悬浮层默认不抢焦点，避免点击抽签球时把 PPT 等前台窗口切到后台；打开设置时恢复可聚焦。
   useEffect(() => {
     const needsFocus = settingsOpen || passwordOpen || Boolean(selectedCourse);
@@ -279,8 +303,23 @@ export default function App() {
 
   function updateCard(id: ToolId, patch: Partial<CardLayout>, persist = true) {
     if (!store) return;
-    updateLayout({ ...store.layout, cards: { ...store.layout.cards, [id]: { ...store.layout.cards[id], ...patch } } }, persist);
+    const merged = { ...store.layout.cards[id], ...patch };
+    updateLayout({ ...store.layout, cards: { ...store.layout.cards, [id]: merged } }, persist);
+    syncFloatWindow(id, merged);
     if ('windowLevel' in patch) void window.desktopApi.syncWindowLevel();
+  }
+
+  /** 桌面层浮窗渲染到独立透明窗口；置顶浮窗留在主窗口（侧边栏与主窗口层级不受影响）。 */
+  function syncFloatWindow(id: ToolId, card: CardLayout) {
+    if (card.open && card.detached && card.windowLevel === 'desktop') {
+      const element = document.querySelector(`.${id}-card`);
+      const rect = element?.getBoundingClientRect();
+      const fallback = { x: card.x, y: card.y, width: 386, height: 560 };
+      const bounds = rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : fallback;
+      void window.desktopApi.openFloatWindow(id, bounds);
+    } else {
+      void window.desktopApi.closeFloatWindow(id);
+    }
   }
 
   function openTool(id: ToolId, detached: boolean) {
@@ -486,7 +525,12 @@ export default function App() {
         />
       )}
 
-      {CARD_TOOLS.filter((id) => store.layout.cards[id].open && (!store.layout.collapsed || store.layout.cards[id].detached)).map((id, dockIndex) => {
+      {CARD_TOOLS.filter((id) => {
+        const card = store.layout.cards[id];
+        // 桌面层浮窗由独立窗口承载，不再渲染到主窗口 DOM。
+        if (card.open && card.detached && card.windowLevel === 'desktop') return false;
+        return card.open && (!store.layout.collapsed || card.detached);
+      }).map((id, dockIndex) => {
         const meta = toolMeta[id];
         const Icon = meta.icon;
         return (

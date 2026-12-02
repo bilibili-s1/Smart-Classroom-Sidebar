@@ -347,7 +347,7 @@ test('设置十一栏齐全且关于页显示版本、协议与联系方式', as
     await expect(page.locator('.settings-nav button')).toHaveCount(expected.length);
     await page.getByTestId('settings-tab-about').click();
     await expect(page.getByTestId('about-panel')).toBeVisible();
-    await expect(page.getByTestId('about-version')).toHaveText('v1.5.1');
+    await expect(page.getByTestId('about-version')).toHaveText('v1.5.2');
     await expect(page.getByTestId('about-license')).toHaveText('GPL-3.0');
     await expect(page.getByTestId('about-email')).toHaveText('2696790695@qq.com');
     await expect(page.getByTestId('about-bilibili')).toHaveText('1811271842');

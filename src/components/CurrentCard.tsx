@@ -1,5 +1,6 @@
 import { ArrowRight, MapPin, PackageCheck } from 'lucide-react';
 import { dateKey, formatDuration, getCourseStatuses, getCoursesForDate } from '../engine';
+import { getLessonDetail } from '../data';
 import type { AppSettings, CourseData, TemporaryOverride, TimetableData } from '../types';
 
 interface Props {
@@ -16,7 +17,7 @@ export function CurrentCard({ now, timetable, courses, settings, overrides }: Pr
   const current = todayCourses.find((course) => statuses[course.id] === 'current');
   const upcoming = todayCourses.filter((course) => course.startAt > now).slice(0, 2);
   const featured = current || upcoming[0];
-  const detail = featured ? courses.courseDetails[featured.course] : undefined;
+  const detail = featured ? (getLessonDetail(settings, featured) ?? courses.courseDetails[featured.course]) : undefined;
 
   if (!featured) {
     return <div className="empty-state compact"><strong>今日课程已结束</strong><span>今日没有正在或即将进行的课程</span></div>;

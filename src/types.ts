@@ -151,6 +151,7 @@ export interface AppSettings {
   windowLevel: WindowLevel;
   dayOverrides: DayOverride[];
   classAlertsEnabled: boolean;
+  courseLessonOverrides?: Record<string, CourseDetail>;
   rewardItems: string[];
   punishmentItems: string[];
 }

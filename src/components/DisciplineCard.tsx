@@ -97,8 +97,10 @@ export function DisciplineCard({ settings, students, records, auth, onCreate, on
     const count = wheelItems.length;
     const index = Math.floor(Math.random() * count);
     const segment = 360 / count;
-    const target = 360 * 5 + ((360 - (index * segment + segment / 2)) % 360);
-    setWheelAngle(prev => prev + target);
+    // 用绝对角度计算：指针（顶部 0°）必须对准抽中扇区中心，且至少多转 5 圈。
+    const current = wheelAngle;
+    const final = Math.ceil(current / 360) * 360 + 360 * 5 + (360 - (index * segment + segment / 2));
+    setWheelAngle(final);
     if (spinTimer.current) clearTimeout(spinTimer.current);
     spinTimer.current = setTimeout(() => {
       setDrawnItems(prev => [...prev, wheelItems[index]]);

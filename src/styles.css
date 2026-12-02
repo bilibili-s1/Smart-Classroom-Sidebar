@@ -852,8 +852,8 @@ button { border: 0; background: none; }
 .discipline-drawn { margin: 0; text-align: center; color: var(--accent-dark); font-size: .7rem; background: var(--accent-soft); border-radius: 8px; padding: 6px 8px; }
 
 /* 奖惩条目编辑弹窗 */
-.discipline-overlay { position: fixed; inset: 0; z-index: 90; }
-.discipline-modal-box { width: min(560px, 92vw); max-height: min(78vh, 640px); overflow-y: auto; padding: 18px 20px; border-radius: 16px; background: var(--panel-solid); border: 1px solid var(--border); box-shadow: 0 24px 60px rgba(15,25,39,.3); display: flex; flex-direction: column; gap: 10px; }
+.discipline-overlay { position: fixed; inset: 0; z-index: 90; background: rgba(13, 24, 40, .66); backdrop-filter: blur(3px); }
+.discipline-modal-box { width: min(560px, 92vw); max-height: min(78vh, 640px); overflow-y: auto; padding: 18px 20px; border-radius: 16px; background: #fff; border: 1px solid var(--border); box-shadow: 0 24px 60px rgba(15,25,39,.3); display: flex; flex-direction: column; gap: 10px; }
 .discipline-modal-head { display: flex; align-items: center; gap: 8px; color: var(--accent-dark); }
 .discipline-modal-head h3 { margin: 0; font-size: .92rem; flex: 1; }
 .discipline-picker.editable { max-height: 220px; }
@@ -866,3 +866,36 @@ button { border: 0; background: none; }
 .float-window { width: 100vw; height: 100vh; overflow: hidden; }
 .float-window .float-card { position: static; width: 100%; height: 100%; max-width: none; max-height: none; opacity: 1; border-radius: 14px; }
 .float-window .card-body { overflow-y: auto; }
+
+/* 课程调序 */
+.swap-button { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--border); color: var(--accent-dark); background: var(--panel-solid); cursor: pointer; flex: 0 0 auto; }
+.swap-button:hover { background: var(--accent-soft); border-color: var(--accent); }
+.course-row.swap-source { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-soft); }
+.course-row.swap-target { outline: 1px dashed var(--accent); outline-offset: -2px; }
+.course-row.swap-target:hover { background: var(--accent-soft); }
+.swap-hint { flex: 0 0 auto; font-size: .58rem; color: var(--accent-dark); font-weight: 700; }
+.swap-banner { margin: 4px 0 0; padding: 6px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-dark); font-size: .64rem; }
+
+/* 本节课独立信息编辑 */
+.lesson-editor { margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-soft); display: flex; flex-direction: column; gap: 9px; }
+.lesson-editor-head { display: flex; align-items: center; justify-content: space-between; font-size: .72rem; font-weight: 700; color: var(--accent-dark); }
+.lesson-editor-head .button.ghost { background: transparent; border: 1px solid var(--border); color: #c0392b; }
+.lesson-editor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lesson-editor-grid label { display: flex; align-items: center; gap: 6px; font-size: .64rem; color: var(--muted); }
+.lesson-editor-grid input { flex: 1; min-width: 0; padding: 6px 8px; font-size: .68rem; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); }
+.lesson-editor .button.primary { align-self: flex-start; padding: 7px 12px; font-size: .7rem; }
+
+/* 周课表调序 */
+.week-cell-wrap { position: relative; display: flex; align-items: center; gap: 3px; min-width: 0; }
+.week-cell-wrap .week-editor-cell { flex: 1; min-width: 0; }
+.week-cell-wrap.is-source .week-editor-cell { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-soft); }
+.week-cell-wrap.is-target .week-editor-cell { outline: 1px dashed var(--accent); outline-offset: -2px; }
+.week-swap-button { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex: 0 0 auto; border-radius: 6px; border: 1px solid var(--border); background: var(--panel-solid); color: var(--accent-dark); cursor: pointer; }
+.week-swap-button:hover { background: var(--accent-soft); border-color: var(--accent); }
+
+/* 本节课信息：模式选择与徽标 */
+.lesson-mode-row { display: flex; gap: 14px; flex-wrap: wrap; font-size: .68rem; color: var(--text); }
+.lesson-mode-row label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.lesson-badge { margin-left: 4px; padding: 1px 5px; border-radius: 5px; background: var(--accent-soft); color: var(--accent-dark); font-size: .52rem; font-style: normal; }
+.lesson-editor-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.course-detail-dialog .button.secondary { margin-top: 10px; }

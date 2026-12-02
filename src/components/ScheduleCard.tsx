@@ -79,7 +79,6 @@ export function ScheduleCard({ now, realNow, timetable, courses, settings, overr
                     <span className="course-time">{course.start} - {course.end}</span>
                   </span>
                   <span className={`course-countdown ${status === 'ended' ? 'next-same' : ''}`}>{countdownText(course)}</span>
-                  <ChevronRight className="row-chevron" size={17} />
                 </button>
               );
             })}

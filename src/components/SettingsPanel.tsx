@@ -21,6 +21,7 @@ import {
   Usb,
   UsersRound,
   X,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { dateKey, getDefaultExpiry, splitList, GRADE_LABELS, getClassDisplayName, getExamTarget, isSchoolGrade, isValidExamTarget, pad } from '../engine';
 import { parseSubjectText, subjectText, uniqueCourseNames } from '../data';
@@ -235,6 +236,23 @@ function CourseEditorTab({ settings, setSettings, courses, timetable }: { settin
     patch({ fixedCourseOverrides: next });
   }
 
+  // 调序：选中一格后点击另一格，交换两格科目；老师/地点等按科目信息保持不变。
+  const [swapSource, setSwapSource] = useState<string | null>(null);
+  const subjectAt = (day: number, period: number) =>
+    settings.fixedCourseOverrides[`${day}-${period}`] ?? courses.weekdays[String(day)]?.[period - 1] ?? '';
+  function handleSwapCell(day: number, period: number) {
+    const key = `${day}-${period}`;
+    if (swapSource === null) { setSwapSource(key); return; }
+    if (swapSource === key) { setSwapSource(null); return; }
+    const [srcDay, srcPeriod] = swapSource.split('-').map(Number);
+    const a = subjectAt(srcDay, srcPeriod);
+    const b = subjectAt(day, period);
+    if (!a || !b) { setSwapSource(null); return; }
+    const next = { ...settings.fixedCourseOverrides, [swapSource]: b, [key]: a };
+    patch({ fixedCourseOverrides: next });
+    setSwapSource(null);
+  }
+
   function updateDetail(value: Partial<CourseDetail>) {
     patch({ courseDetails: { ...settings.courseDetails, [selectedCourse]: { ...detail, ...value } } });
   }
@@ -268,7 +286,7 @@ function CourseEditorTab({ settings, setSettings, courses, timetable }: { settin
   }
 
   return (
-    <SettingsSection title="课程表编辑" description="按周课表直接编辑：每行可改上课时间、下课时间和各科课程，单双周课程用“/”分隔（例如 美术/音乐）。原始转录保持不变，本地调整优先应用。">
+    <SettingsSection title="课程表编辑" description="按周课表直接编辑：每行可改上课时间、下课时间和各科课程，单双周课程用“/”分隔（例如 美术/音乐）；每格右侧的调序按钮可交换任意两格课程。原始转录保持不变，本地调整优先应用。">
       <div className="week-editor">
         <div className="week-editor-head">
           <span>节次</span><span>时间</span><span>备注</span>
@@ -283,8 +301,8 @@ function CourseEditorTab({ settings, setSettings, courses, timetable }: { settin
             </span>
             <input className="week-editor-note" value={period.note || ''} onChange={(event) => setPeriodNote(period.period, event.target.value)} placeholder="如：含眼保健操、晚自习" aria-label={`第${period.period}节备注`} data-testid={`period-note-${period.period}`} />
             {WEEKDAYS.map((day) => (
+              <span key={day.value} className={`week-cell-wrap ${swapSource === `${day.value}-${period.period}` ? 'is-source' : ''} ${swapSource !== null && swapSource !== `${day.value}-${period.period}` ? 'is-target' : ''}`}>
               <input
-                key={day.value}
                 className="week-editor-cell"
                 value={subjectText(settings.fixedCourseOverrides[`${day.value}-${period.period}`] ?? courses.weekdays[String(day.value)]?.[period.period - 1])}
                 onChange={(event) => setSubject(day.value, period.period, event.target.value)}
@@ -292,6 +310,14 @@ function CourseEditorTab({ settings, setSettings, courses, timetable }: { settin
                 aria-label={`${day.label}第${period.period}节`}
                 data-testid={`week-cell-${day.value}-${period.period}`}
               />
+              <button
+                className="week-swap-button"
+                onClick={() => handleSwapCell(day.value, period.period)}
+                aria-label={`调序${day.label}第${period.period}节`}
+                title={swapSource === null ? '点击后选择另一格，交换两格课程' : '点击目标格完成交换'}
+                data-testid={`week-swap-${day.value}-${period.period}`}
+              ><ArrowLeftRight size={13} /></button>
+              </span>
             ))}
             <button className="icon-button danger" onClick={() => removePeriod(period.period)} aria-label={`删除第${period.period}节`} data-testid={`period-remove-${period.period}`}><Trash2 size={16} /></button>
           </div>

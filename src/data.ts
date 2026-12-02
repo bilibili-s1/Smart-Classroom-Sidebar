@@ -1,4 +1,4 @@
-import type { AppSettings, CourseData, CourseValue } from './types';
+import type { AppSettings, CourseData, CourseDetail, CourseValue } from './types';
 import { getClassDisplayName } from './engine';
 
 export function getEffectiveCourseData(base: CourseData, settings: AppSettings): CourseData {
@@ -60,4 +60,20 @@ export function uniqueCourseNames(courses: CourseData, settings: AppSettings): s
     }
   });
   return [...names].filter(Boolean).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+}
+
+
+/** 本节课独立信息的键：单次（按日期）/ 每周（按星期+节次）。 */
+export function lessonOnceKey(course: { date: string; period: number }): string {
+  return `once:${course.date}-${course.period}`;
+}
+
+export function lessonWeeklyKey(course: { day: number; period: number }): string {
+  return `weekly:${course.day}-${course.period}`;
+}
+
+/** 本节课生效的独立信息：单次覆盖优先于每周覆盖。 */
+export function getLessonDetail(settings: { courseLessonOverrides?: Record<string, CourseDetail> }, course: { date: string; day: number; period: number }): CourseDetail | undefined {
+  const overrides = settings.courseLessonOverrides || {};
+  return overrides[lessonOnceKey(course)] ?? overrides[lessonWeeklyKey(course)];
 }

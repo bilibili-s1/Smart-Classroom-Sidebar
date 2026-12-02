@@ -1248,18 +1248,18 @@ function registerIpc() {
   ipcMain.handle('overlay:close-quick', () => { closeQuickToast(); return { ok: true }; });
   ipcMain.handle('overlay:action', (_event, actionId) => {
     const id = String(actionId || '');
+    let result;
     if (id === 'eject-usb') {
-      const result = ejectUsbDrive();
-      closeQuickToast();
-      return result;
+      result = ejectUsbDrive();
+    } else if (id === 'exit-ppt') {
+      result = exitPptPresentation();
+    } else {
+      result = { ok: false, error: '未知操作' };
     }
-    if (id === 'exit-ppt') {
-      const result = exitPptPresentation();
-      closeQuickToast();
-      return result;
-    }
+    // 无论从哪个弹窗发起，动作完成后关闭全部提示窗口，避免看起来“没生效”。
+    closeNotice();
     closeQuickToast();
-    return { ok: false, error: '未知操作' };
+    return result;
   });
   ipcMain.handle('ppt:status', () => ({ presenting: isPptPresenting() }));
   ipcMain.handle('ppt:exit', () => exitPptPresentation());

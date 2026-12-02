@@ -23,7 +23,7 @@ import { CourseDetailDialog } from './components/CourseDetailDialog';
 import { SettingsPanel } from './components/SettingsPanel';
 import { LotteryBall } from './components/LotteryBall';
 import { LotteryWindow } from './components/LotteryWindow';
-import { getEffectiveCourseData } from './data';
+import { getEffectiveCourseData, getLessonDetail, lessonOnceKey as dataLessonOnceKey, lessonWeeklyKey as dataLessonWeeklyKey } from './data';
 import {
   dateKey,
   getActiveAnnouncements,
@@ -44,6 +44,7 @@ import type {
   AuthState,
   Bootstrap,
   CardLayout,
+  CourseDetail,
   CourseOccurrence,
   DisciplineRecord,
   LotteryFilter,
@@ -307,6 +308,22 @@ export default function App() {
     updateLayout({ ...store.layout, cards: { ...store.layout.cards, [id]: merged } }, persist);
     syncFloatWindow(id, merged);
     if ('windowLevel' in patch) void window.desktopApi.syncWindowLevel();
+  }
+
+  /** 本节课独立详情的键：once:日期-节次 / weekly:星期-节次。 */
+  const lessonOnceKey = (course: CourseOccurrence) => dataLessonOnceKey(course);
+  const lessonWeeklyKey = (course: CourseOccurrence) => dataLessonWeeklyKey(course);
+
+  async function saveLessonDetail(key: string, lesson?: CourseDetail) {
+    if (!store) return;
+    const next = { ...(store.settings.courseLessonOverrides || {}) };
+    if (lesson) next[key] = lesson; else delete next[key];
+    const updated = { ...store.settings, courseLessonOverrides: next };
+    const result = await window.desktopApi.updateSettings(updated);
+    if (result.ok) {
+      setStore({ ...store, settings: updated });
+      showToast(lesson ? '本节课信息已保存' : '已删除本节课独立信息');
+    } else showToast(result.error || '保存失败：请先解锁设置');
   }
 
   /** 桌面层浮窗渲染到独立透明窗口；置顶浮窗留在主窗口（侧边栏与主窗口层级不受影响）。 */
@@ -603,7 +620,19 @@ export default function App() {
       {!store.layout.collapsed && store.settings.simulation.enabled && <div className="simulation-chip">模拟时间 · {dateKey(now)} {String(now.getHours()).padStart(2, '0')}:{String(now.getMinutes()).padStart(2, '0')}</div>}
       {reminder && <div className={`class-reminder ${reminder.kind}`} data-interactive="true" role="status"><Clock3 size={28} /><strong>{reminder.text}</strong></div>}
       {toast && <div className="global-toast" data-interactive="true">{toast}<button onClick={() => setToast('')}><X size={17} /></button></div>}
-      {selectedCourse && <CourseDetailDialog course={selectedCourse} detail={effectiveCourses.courseDetails[selectedCourse.course]} onClose={() => setSelectedCourse(null)} />}
+      {selectedCourse && <CourseDetailDialog
+        course={selectedCourse}
+        detail={effectiveCourses.courseDetails[selectedCourse.course]}
+        lessonDetailOnce={store.settings.courseLessonOverrides?.[lessonOnceKey(selectedCourse)]}
+        lessonDetailWeekly={store.settings.courseLessonOverrides?.[lessonWeeklyKey(selectedCourse)]}
+        onceKey={lessonOnceKey(selectedCourse)}
+        weeklyKey={lessonWeeklyKey(selectedCourse)}
+        effectiveLesson={getLessonDetail(store.settings, selectedCourse)}
+        onSaveLesson={(key, lesson) => void saveLessonDetail(key, lesson)}
+        onRemoveLesson={(key) => void saveLessonDetail(key, undefined)}
+        auth={auth}
+        onClose={() => setSelectedCourse(null)}
+      />}
       {passwordOpen && <PasswordDialog onCancel={() => { passwordOpenRef.current = false; setPasswordOpen(false); }} onSuccess={(value) => { setAuth(value); passwordOpenRef.current = false; setPasswordOpen(false); settingsOpenRef.current = true; setSettingsOpen(true); }} />}
       {settingsOpen && <SettingsPanel store={store} timetable={bootstrap.timetable} courses={bootstrap.courses} students={students} now={now} usbDrives={usbDrives} dataPath={bootstrap.dataPath} onSaved={saveSettings} onClose={closeSettings} onLock={async () => { setAuth(await window.desktopApi.lockSettings()); settingsOpenRef.current = false; setSettingsOpen(false); }} onResetLayout={resetLayout} onRestored={onRestored} />}
     </div>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BookOpen, CalendarDays, ChevronDown, ChevronUp, Clock3, MapPin, PackageCheck, ShieldAlert, ShieldCheck, UnlockKeyhole } from 'lucide-react';
 import { LockKeypad } from './LockKeypad';
-import { getEffectiveCourseData } from '../data';
+import { getEffectiveCourseData, getLessonDetail } from '../data';
 import { DAY_NAMES, dateKey, formatClock, formatDuration, getCoursesForDate, getEffectiveTimetable, getSimulatedNow } from '../engine';
 import type { Bootstrap, LockBackground, LockStatus } from '../types';
 
@@ -62,7 +62,9 @@ export function LockScreen() {
     const courses = getCoursesForDate(dateKey(now), timetable, effective, bootstrap.store.settings.weekParity, bootstrap.store.overrides, now, bootstrap.store.settings.dayOverrides);
     return courses.find((course) => course.startAt > now) || null;
   }, [bootstrap, now]);
-  const detail = nextCourse && bootstrap ? getEffectiveCourseData(bootstrap.courses, bootstrap.store.settings).courseDetails[nextCourse.course] : undefined;
+  const detail = nextCourse && bootstrap
+    ? (getLessonDetail(bootstrap.store.settings, nextCourse) ?? getEffectiveCourseData(bootstrap.courses, bootstrap.store.settings).courseDetails[nextCourse.course])
+    : undefined;
 
   async function submitPassword() {
     if (!password || unlocking) return;

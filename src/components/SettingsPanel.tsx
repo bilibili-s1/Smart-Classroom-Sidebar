@@ -236,20 +236,33 @@ function CourseEditorTab({ settings, setSettings, courses, timetable }: { settin
     patch({ fixedCourseOverrides: next });
   }
 
-  // 调序：选中一格后点击另一格，交换两格科目；老师/地点等按科目信息保持不变。
-  const [swapSource, setSwapSource] = useState<string | null>(null);
-  const subjectAt = (day: number, period: number) =>
-    settings.fixedCourseOverrides[`${day}-${period}`] ?? courses.weekdays[String(day)]?.[period - 1] ?? '';
-  function handleSwapCell(day: number, period: number) {
-    const key = `${day}-${period}`;
-    if (swapSource === null) { setSwapSource(key); return; }
-    if (swapSource === key) { setSwapSource(null); return; }
-    const [srcDay, srcPeriod] = swapSource.split('-').map(Number);
-    const a = subjectAt(srcDay, srcPeriod);
-    const b = subjectAt(day, period);
-    if (!a || !b) { setSwapSource(null); return; }
-    const next = { ...settings.fixedCourseOverrides, [swapSource]: b, [key]: a };
-    patch({ fixedCourseOverrides: next });
+  // 调序：直接交换两行的全部内容——科目、上课/下课时间、备注一并互换，节次编号不变。
+  const [swapSource, setSwapSource] = useState<number | null>(null);
+  function handleSwapRow(period: number) {
+    if (swapSource === null) { setSwapSource(period); return; }
+    if (swapSource === period) { setSwapSource(null); return; }
+    const rowA = periods.find((item) => item.period === swapSource);
+    const rowB = periods.find((item) => item.period === period);
+    if (!rowA || !rowB) { setSwapSource(null); return; }
+    const nextPeriods = periods.map((item) => {
+      if (item.period === swapSource) return { ...rowB, period: item.period };
+      if (item.period === period) return { ...rowA, period: item.period };
+      return item;
+    });
+    const times = { ...settings.periodTimes };
+    times[String(swapSource)] = { start: rowB.start, end: rowB.end };
+    times[String(period)] = { start: rowA.start, end: rowA.end };
+    const next = { ...settings.fixedCourseOverrides };
+    for (const day of WEEKDAYS.map((item) => item.value)) {
+      const keyA = `${day}-${swapSource}`;
+      const keyB = `${day}-${period}`;
+      // 写入两行的实际显示科目（覆盖值或原始课表默认值），确保交换生效。
+      const subjectA = next[keyA] ?? courses.weekdays[String(day)]?.[swapSource - 1] ?? '';
+      const subjectB = next[keyB] ?? courses.weekdays[String(day)]?.[period - 1] ?? '';
+      if (!subjectB) delete next[keyA]; else next[keyA] = subjectB;
+      if (!subjectA) delete next[keyB]; else next[keyB] = subjectA;
+    }
+    patch({ periods: nextPeriods, periodTimes: times, fixedCourseOverrides: next });
     setSwapSource(null);
   }
 
@@ -286,23 +299,27 @@ function CourseEditorTab({ settings, setSettings, courses, timetable }: { settin
   }
 
   return (
-    <SettingsSection title="课程表编辑" description="按周课表直接编辑：每行可改上课时间、下课时间和各科课程，单双周课程用“/”分隔（例如 美术/音乐）；每格右侧的调序按钮可交换任意两格课程。原始转录保持不变，本地调整优先应用。">
+    <SettingsSection title="课程表编辑" description="按周课表直接编辑：每行可改上课时间、下课时间和各科课程，单双周课程用“/”分隔（例如 美术/音乐）。节次旁的调序按钮可直接交换两行课程（两行科目整行互换，时间不变）。原始转录保持不变，本地调整优先应用。">
       <div className="week-editor">
         <div className="week-editor-head">
           <span>节次</span><span>时间</span><span>备注</span>
           {WEEKDAYS.map((day) => <span key={day.value}>{day.label}</span>)}
         </div>
         {periods.map((period) => (
-          <div className="week-editor-row" key={period.period}>
-            <span className="week-editor-period"><strong>第 {period.period} 节</strong><small>{period.name}</small></span>
+          <div className={`week-editor-row ${swapSource === period.period ? 'is-source' : ''} ${swapSource !== null && swapSource !== period.period ? 'is-target' : ''}`} key={period.period}>
+            <span className="week-editor-period"><strong>第 {period.period} 节</strong><small>{period.name}</small>
+              <button className="week-swap-button" onClick={() => handleSwapRow(period.period)}
+                aria-label={`调序第${period.period}节`} title={swapSource === null ? '点击后选择另一行，交换两行课程' : '点击目标行完成交换'}
+                data-testid={`week-swap-row-${period.period}`}><ArrowLeftRight size={13} /></button>
+            </span>
             <span className="week-editor-time">
               <input type="time" value={periodTime(period.period).start} onChange={(event) => setPeriodTime(period.period, 'start', event.target.value)} aria-label={`第${period.period}节上课时间`} />
               <input type="time" value={periodTime(period.period).end} onChange={(event) => setPeriodTime(period.period, 'end', event.target.value)} aria-label={`第${period.period}节下课时间`} />
             </span>
             <input className="week-editor-note" value={period.note || ''} onChange={(event) => setPeriodNote(period.period, event.target.value)} placeholder="如：含眼保健操、晚自习" aria-label={`第${period.period}节备注`} data-testid={`period-note-${period.period}`} />
             {WEEKDAYS.map((day) => (
-              <span key={day.value} className={`week-cell-wrap ${swapSource === `${day.value}-${period.period}` ? 'is-source' : ''} ${swapSource !== null && swapSource !== `${day.value}-${period.period}` ? 'is-target' : ''}`}>
               <input
+                key={day.value}
                 className="week-editor-cell"
                 value={subjectText(settings.fixedCourseOverrides[`${day.value}-${period.period}`] ?? courses.weekdays[String(day.value)]?.[period.period - 1])}
                 onChange={(event) => setSubject(day.value, period.period, event.target.value)}
@@ -310,14 +327,6 @@ function CourseEditorTab({ settings, setSettings, courses, timetable }: { settin
                 aria-label={`${day.label}第${period.period}节`}
                 data-testid={`week-cell-${day.value}-${period.period}`}
               />
-              <button
-                className="week-swap-button"
-                onClick={() => handleSwapCell(day.value, period.period)}
-                aria-label={`调序${day.label}第${period.period}节`}
-                title={swapSource === null ? '点击后选择另一格，交换两格课程' : '点击目标格完成交换'}
-                data-testid={`week-swap-${day.value}-${period.period}`}
-              ><ArrowLeftRight size={13} /></button>
-              </span>
             ))}
             <button className="icon-button danger" onClick={() => removePeriod(period.period)} aria-label={`删除第${period.period}节`} data-testid={`period-remove-${period.period}`}><Trash2 size={16} /></button>
           </div>
